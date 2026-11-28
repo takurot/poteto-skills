@@ -121,6 +121,15 @@ State stays under the project's `.poteto-hooks/`, separated by session identity.
 
 Remove the plugin with `codex plugin remove codex-hooks@poteto-skills`. This removes its executable hooks, while project state remains available for inspection.
 
+## Planned: `takurot-stack` development Skills
+
+**Not yet available.** `takurot-stack` is planned as a separate, explicit-only plugin for Claude Code and Codex, not part of `install.sh`, the generated `skills/` tree, or the `poteto-skills` marketplace. It will not replace pstack.
+
+- `takurot-mode` will apply this repository's [development workflow](docs/WORKFLOW.md) to bug fixes, features, refactoring, investigations, and shipping. It will select checks by change type, retain evidence for resuming, and separate local verification from authorized publication. It will require an approved checkout and workflow revision before running repository code; switching worktrees or advancing the approved base requires a fresh approval before executing code from the new base.
+- `setup-takurot` will report checkout, workflow, tool, and host readiness without installing anything or writing settings. Changing shared pstack model settings will still require a separate, explicit `setup-pstack` invocation.
+
+The [implementation plan and tracking issues](docs/TAKUROT_MODE_PLAN.md) cover both install routes, exact invocations, and isolated host verification. No installation instructions are offered until those routes are verified.
+
 ## Conversion policy
 
 Claude Code and Codex use different Skill frontmatter formats, so this repository provides separate distributions.

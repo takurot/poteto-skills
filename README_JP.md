@@ -120,6 +120,15 @@ codex plugin add codex-hooks@poteto-skills
 
 削除は `codex plugin remove codex-hooks@poteto-skills` です。実行用フックを削除しますが、プロジェクトの状態は確認用に残ります。
 
+## 計画中：`takurot-stack` 開発用 Skill
+
+**まだ利用できません。** `takurot-stack` は、Claude Code と Codex 向けの明示起動専用プラグインとして計画しています。`install.sh`、生成物の `skills/`、`poteto-skills` marketplace には含めず、既存の pstack も置き換えません。
+
+- `takurot-mode` は、バグ修正・機能追加・リファクタリング・調査・公開作業に、このリポジトリの [開発ワークフロー](docs/WORKFLOW.md) を適用します。変更種別ごとに検証を選び、再開に必要な証拠を残し、ローカル検証と承認済みの公開作業を区別します。リポジトリ内のコードを実行するには、チェックアウトとワークフローの版について利用者の承認が必要です。worktree が変わったり承認済みベースが進んだりした場合は、新しいベースのコードを実行する前に再承認が必要です。
+- `setup-takurot` は、チェックアウト、ワークフロー、ツール、ホストの準備状況を読み取り専用で診断します。インストールや設定の書き込みは行いません。pstack の共有モデル設定を変更するには、引き続き `setup-pstack` を別途明示的に実行します。
+
+[実装計画と追跡 Issue](docs/TAKUROT_MODE_PLAN.md) で、両ホストの導入経路、起動名、隔離環境での検証を管理します。導入経路を検証するまでは、インストール手順を掲載しません。
+
 ## 変換方針
 
 Claude Code と Codex は Skill frontmatter の仕様が異なるため、配布物を分けています。
