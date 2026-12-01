@@ -40,8 +40,22 @@ Each comparison checks content in an actual model-bound request.
 | Missing host capability or unbound checkout | Static readiness traces distinguish unavailable, unknown, unauthorized, and unbound. The unbound path uses inert observation and requests independent binding. |
 | Documentation-only task or denied Issue access | Static trace allows an explicitly issue-less docs branch and blocks a named Issue with unavailable access. |
 
-Model-driven readiness and workflow decisions in either host, a live checkout
-sandbox boundary, Codex's terminal picker, other host versions, and hosted
-providers remain unverified. The loopback fixture verifies loading and package
-lifecycle. The offline workflow scenarios establish instructions and
-deterministic decision behavior within their stated scope.
+## Opt-in model decisions
+
+The live probe uses fresh processes for the cases and prints case verdicts.
+Supply existing host authorization separately. The Codex probe copies only
+the specified authorization file into its temporary config directory.
+
+```bash
+python3 -B tests/takurot_live_probe.py --live --host claude
+python3 -B tests/takurot_live_probe.py --live --host codex --codex-auth /path/to/auth.json
+```
+
+| Host and model | Observed synthetic decisions | Pending |
+| --- | --- | --- |
+| Codex CLI 0.172.0, `gpt-6.2-sol` | Ready, unbound, dirty upstream refresh, issue-less docs, and inaccessible named Issue passed. | Resume and shipping timed out. Missing isolation capability is pending. |
+| Claude Code 2.1.332, `claude-sonnet-4-6` | The service returned HTTP 401 for the expired CLI OAuth session. | All real-model cases require reauthentication. |
+
+The live probes supply synthetic observations and check the reported decision,
+next action, and effects for each case. A live checkout's sandbox enforcement,
+Codex's terminal picker, and other host and model versions remain unverified.

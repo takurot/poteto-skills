@@ -120,10 +120,13 @@ def app_server(args, cwd, env):
         reader.start()
         request_id = 0
 
-        def take(predicate):
-            deadline = monotonic() + 20
+        def take(predicate, timeout=20):
+            deadline = monotonic() + timeout
             while monotonic() < deadline:
-                event = incoming.get(timeout=max(0, deadline - monotonic()))
+                try:
+                    event = incoming.get(timeout=max(0, deadline - monotonic()))
+                except queue.Empty:
+                    break
                 if event is None:
                     raise RuntimeError("Codex app-server exited")
                 if predicate(event):
