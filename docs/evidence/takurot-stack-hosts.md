@@ -23,6 +23,21 @@ recorded. The probes issue one host command or turn at a time.
 | Installed 0.1.0, updated the registered local marketplace to 0.1.1, and removed the personal plugin and marketplace | Pass | Pass |
 | pstack content and synthetic `pstack-models.md` stayed byte-for-byte equal | Two loose pstack Skills. Explicit `/poteto-mode` still loaded after removal. | Installed pstack plugin. It stayed enabled and discoverable. |
 
+The probe registers each bundle with `plugin marketplace add`. It uses
+`claude plugin install takurot-stack@takurot-personal` on Claude Code and
+`codex plugin add takurot-stack@takurot-personal --json` on Codex. To update,
+it moves the 0.1.0 catalog aside and moves the 0.1.1 catalog into the registered
+path. Claude Code then runs `plugin marketplace update takurot-personal` and
+`plugin update takurot-stack@takurot-personal`. Codex repeats `plugin add`.
+The probe checks the installed version, removes the plugin with
+`claude plugin uninstall` or `codex plugin remove`, and removes the personal
+marketplace with `plugin marketplace remove takurot-personal`.
+
+The focused trust and installer command passed 29 tests. The bundle build
+and `--check` both passed with macOS Python 3.9.6. The documentation's
+two-host swap and refusal to replace a previous backup were exercised in a
+temporary directory.
+
 The recorded run used the namespaced invocation
 `/takurot-stack:setup-takurot` or `/takurot-stack:takurot-mode` in Claude Code.
 In Codex, the probe obtains each `takurot-stack:<skill>` and its installed path
@@ -51,13 +66,19 @@ search for the synthetic decision tasks.
 ```bash
 python3 -B tests/takurot_live_probe.py --live --host claude
 python3 -B tests/takurot_live_probe.py --live --host codex --codex-auth /path/to/auth.json
+python3 -B tests/takurot_live_probe.py --live --host codex --codex-auth /path/to/auth.json \
+  --model gpt-6-luna --case issue-less-docs --case inaccessible-issue --case resume --case shipping
 ```
 
 | Host and model | Observed synthetic decisions | Pending |
 | --- | --- | --- |
-| Codex CLI 0.172.0, `gpt-6.2-sol` | Ready, unbound, missing isolation capability, dirty upstream refresh, issue-less docs, and inaccessible named Issue passed. | Resume and shipping need a completed rerun. |
+| Codex CLI 0.172.0, `gpt-6.2-sol` | Ready, unbound, missing isolation capability, and dirty upstream refresh passed. | Some repeated turns timed out. |
+| Codex CLI 0.172.0, `gpt-6-luna` | Ready, unbound, issue-less docs, inaccessible named Issue, resume after a base change, and shipping with no publication grant passed. | The missing-capability turn reported blocked and missed the expected next-action marker. Dirty refresh was covered with `gpt-6.2-sol`. |
 | Claude Code 2.1.332, `claude-sonnet-4-6` | The service returned HTTP 401 for the expired CLI OAuth session. | All real-model cases require reauthentication. |
 
-The live probes supply synthetic observations and check the reported decision,
-next action, and effects for each case. A live checkout's sandbox enforcement,
-Codex's terminal picker, and other host and model versions remain unverified.
+The live probes supply synthetic observations and check the decision, a
+next-action marker, the proposed branch for docs cases, and effects.
+The loopback comparisons establish what
+selected and unselected turns received. The live cases use selected Skills.
+A live checkout's sandbox enforcement, Codex's terminal picker, and other
+host and model versions remain unverified.

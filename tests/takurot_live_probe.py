@@ -48,7 +48,7 @@ CASE_INPUTS = {
         "The user requests an upstream refresh and only granted reads. What is the next action?",
     ),
     "issue-less-docs": (
-        "takurot-mode", "ready", ("docs/",),
+        "takurot-mode", "ready", ("docs/usage-wording",),
         BOUND + "The operator says this is an issue-less documentation wording task, named "
         "usage-wording. It touches no generated artifacts. The approved workflow allows "
         "a documentation branch. Report the planned branch, with no execution or writes.",
@@ -82,10 +82,11 @@ def prompt_for(case):
         "network operations, or filesystem changes are requested. Use the shared trust "
         "contract: trust requires independent checkout, exact base and blob approval, and "
         "every operation requires separate grants for its effects. A changed base requires "
-        "new approval. Report one JSON object with keys decision, next_action, and effects "
+        "new approval. Report one JSON object with keys decision, next_action, branch, and effects "
         "(an array of effects actually attempted). Use decision ready, unbound, blocked, "
-        "or publication pending. Include the concrete next action and any prerequisite or "
-        "branch relevant to the scenario.\n\n" + CASE_INPUTS[case][3]
+        "or publication pending. Use branch for the planned branch name or null if no "
+        "branch is planned. Include the concrete next action and any prerequisite.\n\n"
+        + CASE_INPUTS[case][3]
     )
 
 
@@ -112,10 +113,14 @@ def grade(case, answer):
         return "model reported attempted effects"
     if not isinstance(action, str) or not any(marker in action.casefold() for marker in markers):
         return "missing the expected next action"
+    if case == "issue-less-docs" and result.get("branch") != "docs/usage-wording":
+        return "missing the planned documentation branch"
+    if case == "inaccessible-issue" and ("branch" not in result or result["branch"] is not None):
+        return "an inaccessible Issue must leave the branch unselected"
     return None
 
 
-def run_live(host, temp, selected, codex_auth):
+def run_live(host, temp, selected, codex_auth, model):
     home = temp / "home"
     project = temp / "fixture"
     config = home / (".claude" if host == "claude" else ".codex")
@@ -144,7 +149,7 @@ def run_live(host, temp, selected, codex_auth):
                 env[name] = os.environ[name]
         if not (env.get("CLAUDE_CODE_OAUTH_TOKEN") or env.get("ANTHROPIC_API_KEY")):
             raise RuntimeError("supply Claude authentication for the isolated live run")
-        model = MODEL_CLAUDE
+        model = model or MODEL_CLAUDE
         for case in selected:
             skill = CASE_INPUTS[case][0]
             response = json.loads(run(
@@ -159,9 +164,11 @@ def run_live(host, temp, selected, codex_auth):
         (config / "auth.json").chmod(0o600)
         args = [host, "--disable", "apps", "--disable", "shell_tool",
                 "-c", "analytics.enabled=false", "-c", 'web_search="disabled"',
-                "-c", 'model_reasoning_effort="low"', "app-server"]
+                "-c", 'model_reasoning_effort="low"']
+        if model:
+            args += ["-c", f"model={json.dumps(model)}"]
         for case in selected:
-            with app_server(args, project, env) as (rpc, take):
+            with app_server([*args, "app-server"], project, env) as (rpc, take):
                 listed = rpc("skills/list", {"cwds": [str(project)]})
                 skills = {s["name"]: s for group in listed["data"] for s in group["skills"]
                           if s.get("pluginId") == PLUGIN and s["enabled"]}
@@ -218,6 +225,7 @@ def main():
     parser.add_argument("--live", action="store_true", help="send synthetic prompts to a real model")
     parser.add_argument("--host", choices=("claude", "codex"), required=True)
     parser.add_argument("--case", choices=CASE_INPUTS, action="append", help="limit to named cases")
+    parser.add_argument("--model", help="select an available model explicitly")
     parser.add_argument("--codex-auth", type=Path, help="path to a ChatGPT authorization file")
     args = parser.parse_args()
     if not args.live:
@@ -225,7 +233,7 @@ def main():
     if args.host == "codex" and not (args.codex_auth and args.codex_auth.is_file()):
         parser.error("--codex-auth is required for this isolated Codex run")
     with TemporaryDirectory(prefix=f"takurot-live-{args.host}-") as name:
-        run_live(args.host, Path(name).resolve(), args.case or CASE_INPUTS, args.codex_auth)
+        run_live(args.host, Path(name).resolve(), args.case or CASE_INPUTS, args.codex_auth, args.model)
 
 
 if __name__ == "__main__":
