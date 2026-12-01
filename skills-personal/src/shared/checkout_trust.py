@@ -5,6 +5,8 @@ fresh host observations. This module cannot authenticate either source or sandbo
 an operation. See checkout-trust.md for the caller contract.
 """
 
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
