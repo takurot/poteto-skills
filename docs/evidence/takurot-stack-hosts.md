@@ -1,0 +1,47 @@
+# takurot-stack host verification
+
+The package lifecycle and Skill loading ran on macOS with Claude Code 2.1.332
+and Codex CLI 0.172.0. Select those executables on `PATH` and run the probes
+from the repository root, one at a time.
+
+```bash
+python3 -B tests/takurot_host_probe.py --host claude
+python3 -B tests/takurot_host_probe.py --host codex
+python3 -B -m unittest tests.test_takurot_trust tests.test_installer
+```
+
+Each host uses a disposable home, host configuration, plugin cache, and empty
+project. The model endpoint is a loopback HTTP fixture. It returns canned
+responses and retains only the matched Skill markers from the relevant request.
+No real model credentials, model outputs, request bodies, or transcripts are
+recorded. The probes issue one host command or turn at a time.
+
+| Observed result | Claude Code 2.1.332 | Codex CLI 0.172.0 |
+| --- | --- | --- |
+| No personal Skill loaded in the baseline, after removal, or for a plain-text mention of the names before and after update | Pass | Pass |
+| Both explicit selections sent their respective Skill content before and after update | Namespaced slash commands in print mode | Structured app-server Skill input with installed name and path |
+| Installed 0.1.0, updated the registered local marketplace to 0.1.1, and removed the personal plugin and marketplace | Pass | Pass |
+| pstack content and synthetic `pstack-models.md` stayed byte-for-byte equal | Two loose pstack Skills. Explicit `/poteto-mode` still loaded after removal. | Installed pstack plugin. It stayed enabled and discoverable. |
+
+The recorded run used the namespaced invocation
+`/takurot-stack:setup-takurot` or `/takurot-stack:takurot-mode` in Claude Code.
+In Codex, the probe obtains each `takurot-stack:<skill>` and its installed path
+from `skills/list` and submits the pair in a `type: skill` input to `turn/start`.
+Each comparison checks content in an actual model-bound request.
+
+## Workflow boundaries
+
+| Scenario | Offline evidence |
+| --- | --- |
+| Approved binding, missing or spoofed approval, validator-only base transition, and denied execution, write, network, or publication | The shared decision tests exercise selection of the approved blob, a guarded synthetic runner, binding generations, and independent effects. |
+| Vendor behavior change, installer plus docs, and opt-in hooks | Static trace of the mode against the approved workflow. Vendor behavior changes require the expected failure, source fix, focused pass, both host builds, full checks, and diff review. The real installer activation-failure fixture verifies restoration and stage cleanup. |
+| Upstream refresh with dirty input | A disposable Git repository with a modified tracked `plugin.txt` returned ` M plugin.txt` from `git status --porcelain`. The static refresh trace stops before regeneration. |
+| Denied publication or invalid resume | Static trace leaves publication pending and rechecks the exact binding, grants, and evidence. The trust tests deny old grants after a base transition. |
+| Missing host capability or unbound checkout | Static readiness traces distinguish unavailable, unknown, unauthorized, and unbound. The unbound path uses inert observation and requests independent binding. |
+| Documentation-only task or denied Issue access | Static trace allows an explicitly issue-less docs branch and blocks a named Issue with unavailable access. |
+
+Model-driven readiness and workflow decisions in either host, a live checkout
+sandbox boundary, Codex's terminal picker, other host versions, and hosted
+providers remain unverified. The loopback fixture verifies loading and package
+lifecycle. The offline workflow scenarios establish instructions and
+deterministic decision behavior within their stated scope.
