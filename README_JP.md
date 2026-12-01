@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-**最終更新:** 2026-12-01
+**最終更新:** 2026-12-02
 
 Cursor 公式プラグイン集 [`cursor/plugins`](https://github.com/cursor/plugins) の Skills を、Claude Code と Codex で読み込める形式に変換した配布リポジトリです。
 
@@ -220,7 +220,7 @@ codex plugin remove takurot-stack@takurot-personal
 codex plugin marketplace remove takurot-personal
 ```
 
-既存の pstack のインストールと `pstack-models.md` はそのまま使えます。モデルを
+既存の pstack のインストールと `pstack-models.md` はそのまま残してください。モデルを
 意図的に変更するときは、別途 `setup-pstack` を実行してください。実行すると
 そのホストの共有 pstack モデル設定が上書きされます。
 

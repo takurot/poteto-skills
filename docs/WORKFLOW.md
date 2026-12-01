@@ -1,6 +1,6 @@
 # poteto-skills Development Workflow
 
-**Last updated:** 2026-11-14
+**Last updated:** 2026-12-02
 **Applies to:** `takurot/poteto-skills`
 
 This document defines how to update the Cursor source snapshot, convert Skills for

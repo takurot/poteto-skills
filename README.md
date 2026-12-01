@@ -2,7 +2,7 @@
 
 [日本語](README_JP.md)
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-02
 
 A distribution of Skills from the official [`cursor/plugins`](https://github.com/cursor/plugins) collection, converted into formats that Claude Code and Codex can load.
 
@@ -167,10 +167,11 @@ in a client that supports Skill selection. The Codex probe used the app-server
 Skill input with the installed names and paths.
 
 `setup-takurot` performs read-only diagnosis. Before using repository policy,
-independently verify and approve the canonical absolute worktree path, the
-full base commit, and the `docs/WORKFLOW.md` blob at that commit. Execution, repository writes, network access, and
-publication each require their own grants. Rebind after a base or worktree
-change. These instructions rely on host permissions and isolation.
+verify and approve the canonical absolute worktree path, the full base commit,
+and the `docs/WORKFLOW.md` blob at that commit. Use a source independent of the
+checkout. Execution, repository writes, network access, and publication each
+require their own grants. Rebind after a base or worktree change. The workflow
+relies on host permissions and isolation.
 
 ### Update or remove
 
