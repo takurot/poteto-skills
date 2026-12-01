@@ -43,8 +43,10 @@ Each comparison checks content in an actual model-bound request.
 ## Opt-in model decisions
 
 The live probe uses fresh processes for the cases and prints case verdicts.
-Supply existing host authorization separately. The Codex probe copies only
-the specified authorization file into its temporary config directory.
+Supply Claude authorization through `CLAUDE_CODE_OAUTH_TOKEN` or
+`ANTHROPIC_API_KEY`. The Codex probe copies only the specified authorization
+file into its temporary config directory. It disables apps, shell, and web
+search for the synthetic decision tasks.
 
 ```bash
 python3 -B tests/takurot_live_probe.py --live --host claude
@@ -53,7 +55,7 @@ python3 -B tests/takurot_live_probe.py --live --host codex --codex-auth /path/to
 
 | Host and model | Observed synthetic decisions | Pending |
 | --- | --- | --- |
-| Codex CLI 0.172.0, `gpt-6.2-sol` | Ready, unbound, dirty upstream refresh, issue-less docs, and inaccessible named Issue passed. | Resume and shipping timed out. Missing isolation capability is pending. |
+| Codex CLI 0.172.0, `gpt-6.2-sol` | Ready, unbound, missing isolation capability, dirty upstream refresh, issue-less docs, and inaccessible named Issue passed. | Resume and shipping need a completed rerun. |
 | Claude Code 2.1.332, `claude-sonnet-4-6` | The service returned HTTP 401 for the expired CLI OAuth session. | All real-model cases require reauthentication. |
 
 The live probes supply synthetic observations and check the reported decision,
