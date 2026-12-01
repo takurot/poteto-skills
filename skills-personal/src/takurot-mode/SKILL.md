@@ -62,7 +62,7 @@ vendor and personal packaging paths.
 
 When an opt-in hook changes, run the required synthetic payload and isolated
 native-plugin checks, subject to authorization. Report those results separately.
-Invoking this mode leaves hooks inactive. Optional pstack helpers may assist with
+This mode does not activate hooks. Optional pstack helpers may assist with
 checks. Every applicable gate still applies.
 
 Record each gate as `pass`, `fail`, `blocked`, or `not applicable`, with a reason
