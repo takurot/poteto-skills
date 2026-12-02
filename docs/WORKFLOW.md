@@ -27,7 +27,7 @@ Review these sources before making a change:
 
 Do not treat generated files as the only source of truth. A manual edit under
 `skills/` will be lost the next time the converter runs unless the corresponding
-conversion rule or upstream source is changed.
+conversion rule, upstream source, or personal source is changed.
 
 When an Issue, README statement, generated file, and implementation disagree,
 verify the live behavior and update the affected contract in the same change. Do
@@ -187,17 +187,24 @@ If a Cursor capability has no equivalent, provide a bounded manual fallback or
 mark the Skill unavailable/experimental for that host. A compatibility preface
 does not repair contradictory instructions later in the Skill.
 
-### 4.5 Personal plugin changes
+### 4.5 Development mode changes
 
 Author `takurot-stack` in `skills-personal/src/`. Keep the trust contract in
 `skills-personal/src/shared/`. The personal builder copies the shared files into
 each installed Skill. Fix the source or the builder when an output needs to
 change.
 
-Use the separate [build and installation procedure](../README.md#personal-workflow-plugin).
-Build into a new directory and run the same command with `--check` against that
-directory. Increment the supplied plugin version before verifying an update.
-Run the packaging and inventory checks for personal package changes.
+Codex users install the development mode from the GitHub catalog. The repository
+generator builds `skills/codex-plugins/takurot-stack/` from the personal sources,
+records it as a `personal` variant in `skills/manifest.json`, and writes its
+entry into the same marketplace. Its version uses the content hash, so package
+changes produce a new version for `marketplace upgrade`.
+
+Claude Code uses the [versioned local build](../README.md#development-mode-takurot-mode).
+Build it into a new directory and repeat the command with `--check`. Increment
+the supplied local version before verifying a Claude Code update.
+
+Run the packaging and inventory checks for development mode changes.
 
 ```bash
 python3 -B -m unittest tests.test_takurot_packaging
@@ -206,7 +213,8 @@ python3 -B scripts/validate_generated.py skills
 
 For packaging changes, apply the pinned vendor rebuild in §6.3 and compare both
 generated host trees and the paired alternate catalog with the tracked files.
-Personal outputs belong outside the vendor tree and its marketplace.
+Verify that the personal variant and its catalog entry agree, and that the
+upstream plugin membership, installers, and hook variants are unaffected.
 
 Use the [host verification commands](evidence/takurot-stack-hosts.md) to check
 installation, update, removal, and explicit loading. Run one host and one
@@ -282,6 +290,11 @@ For the Codex plugins, also verify:
   `codex plugin add <name>@poteto-skills`), and `codex debug prompt-input`
   lists the implicit Skills as `<plugin>:<skill>`. Never use the real
   `~/.codex` for this check.
+
+The `takurot-stack` personal variant packages the two authored development
+Skills from `skills-personal/src/`. It is listed in the shared Codex marketplace.
+Its Skills are excluded from the flat vendor distributions and default
+installer inventory. Both require explicit invocation.
 
 The separate `codex-hooks` plugin is an explicit exception to the default Skill
 byte-equality rule. Its five variants come from `scripts/codex_hooks/`, and its

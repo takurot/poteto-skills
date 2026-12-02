@@ -84,7 +84,21 @@ class PersonalPackagingTests(unittest.TestCase):
         }
         vendor_marketplace = read_json(ROOT / ".agents/plugins/marketplace.json")
         self.assertNotEqual(vendor_marketplace["name"], MARKETPLACE)
-        self.assertNotIn(PLUGIN, {entry["name"] for entry in vendor_marketplace["plugins"]})
+        personal = [entry for entry in vendor_marketplace["plugins"] if entry["name"] == PLUGIN]
+        self.assertEqual(len(personal), 1)
+        self.assertEqual(personal[0]["source"], {
+            "source": "local", "path": "./skills/codex-plugins/takurot-stack",
+        })
+        published = ROOT / personal[0]["source"]["path"]
+        standalone = output / "codex/plugins" / PLUGIN
+        published_files, standalone_files = tree(published), tree(standalone)
+        for path in (".codex-plugin/plugin.json", "PROVENANCE.json"):
+            actual = json.loads(published_files.pop(path))
+            expected = json.loads(standalone_files.pop(path))
+            self.assertRegex(actual.pop("version"), r"^0\.1\.0\+poteto\.[0-9a-f]{7}$")
+            expected.pop("version")
+            self.assertEqual(actual, expected)
+        self.assertEqual(published_files, standalone_files)
 
         for host, catalog_path in (
             ("claude", ".claude-plugin/marketplace.json"),
@@ -211,6 +225,10 @@ class VendorIndependenceTests(unittest.TestCase):
                     self.assertTrue(members <= defaults)
                     self.assertTrue((plugin / ".codex-plugin/plugin.json").is_file())
                     self.assertFalse((plugin / "plugin.json").exists())
+                elif entry.get("variant") == "personal":
+                    self.assertEqual(name, PLUGIN)
+                    self.assertEqual(members, PERSONAL_SKILLS)
+                    self.assertTrue(members.isdisjoint(converted))
                 else:
                     ordinary.update(members)
         self.assertEqual(variant_plugins, {"codex-hooks"})

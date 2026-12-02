@@ -1,5 +1,34 @@
 # takurot-stack host verification
 
+## GitHub marketplace route
+
+Codex CLI 0.172.0 passed the Git-backed marketplace probe in an isolated home:
+
+```bash
+python3 -B tests/takurot_host_probe.py --host codex --github-marketplace
+```
+
+The probe copies the repository's generated catalog and plugins into a
+disposable Git repository. It redirects GitHub fetches for
+`takurot/poteto-skills` to that repository using only the fixture's Git
+configuration. The Codex install uses the catalog package, with no build in the
+consumer's checkout. The loopback model records which Skill content the host
+loads without sending model requests to a hosted provider.
+
+| Scenario | Observed result |
+| --- | --- |
+| Fresh Git marketplace | `codex plugin marketplace add takurot/poteto-skills` and `codex plugin add takurot-stack@poteto-skills` installed the tracked package at `0.1.0+poteto.3e178d2`. |
+| Explicit-only loading | The baseline and a plain-text mention loaded neither Skill. App-server selection by both installed names and paths loaded only the selected Skill. |
+| Git update | The fixture changed `setup-takurot` and regenerated the publisher package. `codex plugin marketplace upgrade poteto-skills` installed `0.1.0+poteto.7d03304`. The installed files matched the publisher package, and explicit selection sent the new text to the loopback API. |
+| Migration | Refreshing the Git marketplace kept the local package as the sole active copy. Removing the local plugin and its catalog, then installing the GitHub package, left exactly one active copy of each Skill. |
+| Removal and coexistence | Removing the new plugin left pstack enabled and its installed files and synthetic `pstack-models.md` byte-identical. |
+
+The Codex terminal picker remains unverified. The fixture proves Git-backed
+installation and refresh with the candidate artifacts. The earlier local
+route and live-model results below cover the original distribution.
+
+## Local package lifecycle
+
 The package lifecycle and Skill loading ran on macOS with Claude Code 2.1.332
 and Codex CLI 0.172.0. Select those executables on `PATH` and run the probes
 from the repository root, one at a time.

@@ -92,7 +92,7 @@ codex plugin add pstack@poteto-skills
 
 - plugin の Skill は `<plugin>:<skill>` という名前になります。pstack のモードは `$pstack:poteto-mode` です。モデルの Skill 一覧に出るのは暗黙呼び出しを許す Skill だけで、明示専用の Skill は名前を指定したときに動きます。
 - 更新は `codex plugin marketplace upgrade poteto-skills`、削除は `codex plugin remove pstack@poteto-skills` です。
-- plugin のバージョンは `<upstream のバージョン>+poteto.<内容のハッシュ>` なので、再生成で内容が変わると新しいバージョンとして入ります。
+- upstream 由来の plugin は `<upstream のバージョン>+poteto.<内容のハッシュ>` を使うため、内容が変わると新しいバージョンとしてインストールされます。
 - 同じ Skill を `install.sh` と plugin の両方でインストールしないでください。名前が重なり、plugin 側は名前空間付きになります。
 - `dyl-stack` は `pstack` plugin を前提にします(`setup-pstack` の隣から探します)。
 - 通常の 22 plugin にはフックを同梱しません。`ralph-loop`、`advisor`、`continual-learning` は手動の代替のままです。
@@ -120,104 +120,93 @@ codex plugin add codex-hooks@poteto-skills
 
 削除は `codex plugin remove codex-hooks@poteto-skills` です。実行用フックを削除しますが、プロジェクトの状態は確認用に残ります。
 
-## 個人ワークフロー用プラグイン
+## 開発モード `takurot-mode`
 
-`takurot-stack` は、このリポジトリの開発用に分離されたローカルプラグインです。
-`setup-takurot` は準備状況を報告し、`takurot-mode` は承認済みの開発
-ワークフローを適用します。どちらも明示的に選択して実行します。
+このリポジトリの承認済み開発ワークフローを実行するときは `takurot-mode` を、
+読み取り専用で準備状況を確認するときは `setup-takurot` を使います。
+どちらも明示的に選択して実行します。
 
-[ホスト検証記録](docs/evidence/takurot-stack-hosts.md) に、Claude Code と Codex
-で確認したローカルのインストール・更新・削除と、明示選択時の Skill 読み込みを
-記録しています。この検証ではループバック上の模擬 API を使いました。両ホストで
-実モデルを使って確認した合成データ8ケースの結果も、モデル別に記録しています。
-Codex のターミナルでの選択操作は未検証です。
+リポジトリのポリシーを使う前に、正規化した worktree の絶対パス、基点コミットの
+完全な ID、そのコミットにある `docs/WORKFLOW.md` の blob ID を、対象チェックアウトと
+独立した情報源で確認し、承認してください。コードの実行、リポジトリへの書き込み、
+ネットワークアクセス、公開はそれぞれ個別の許可が必要です。基点や worktree が
+変わったら再確認して承認してください。この手順はホストの権限制御と隔離に依存します。
 
-### ビルドとインストール
+### Codex
 
-リポジトリのルートで Python 3.9 以降を使います。自分が管理する親ディレクトリの下に
-新しい出力先を指定してください。ローカル marketplace として登録している間は、
-バンドルのパスを固定してください。
+`poteto-skills` の marketplace から開発モードをインストールします。
+登録済みの場合は、プラグインを追加する前に下記の更新コマンドを実行してください。
+
+```bash
+codex plugin marketplace add takurot/poteto-skills
+codex plugin add takurot-stack@poteto-skills
+```
+
+Skill 選択に対応するクライアントで `$takurot-stack:setup-takurot` または
+`$takurot-stack:takurot-mode` を明示的に選択します。
+[ホスト検証記録](docs/evidence/takurot-stack-hosts.md) には、app-server に
+インストール済み Skill の名前とパスを指定した検証を記載しています。ターミナルでの
+選択操作は未検証です。
+
+次のコマンドは、順に更新と削除に使います。
+
+```bash
+codex plugin marketplace upgrade poteto-skills
+codex plugin remove takurot-stack@poteto-skills
+```
+
+以前のローカルパッケージをインストール済みの場合は、先に `poteto-skills` を
+登録または更新してから、GitHub 配布版へ切り替えてください。
+
+```bash
+codex plugin remove takurot-stack@takurot-personal &&
+  codex plugin marketplace remove takurot-personal &&
+  codex plugin add takurot-stack@poteto-skills
+```
+
+### Claude Code
+
+リポジトリのルートで Python 3.9 以降を使い、バージョン付きローカルパッケージを
+ビルドします。登録先の marketplace のパスは固定してください。
 
 ```bash
 mkdir -p temp
 bundle="$PWD/temp/takurot-personal"
 python3 skills-personal/build.py --version 0.1.0 --output "$bundle"
-```
-
-Claude Code の場合:
-
-```bash
 claude plugin marketplace add "$bundle/claude"
 claude plugin install takurot-stack@takurot-personal
 ```
 
-Claude Code の新規セッションで `/takurot-stack:setup-takurot` または
+新しいセッションで `/takurot-stack:setup-takurot` または
 `/takurot-stack:takurot-mode` を入力します。
 
-Codex の場合:
-
-```bash
-codex plugin marketplace add "$bundle/codex"
-codex plugin add takurot-stack@takurot-personal
-```
-
-Skill 選択に対応するクライアントで `$takurot-stack:setup-takurot` または
-`$takurot-stack:takurot-mode` を明示的に選択します。Codex の検証では
-app-server にインストール済み Skill の名前とパスを指定しました。
-
-`setup-takurot` は読み取り専用で診断します。リポジトリのポリシーを使う前に、
-正規化した worktree の絶対パス、基点コミットの完全な ID、そのコミットにある
-`docs/WORKFLOW.md` の blob ID を、対象チェックアウトと独立した情報源で確認し、
-承認してください。
-コードの実行、リポジトリへの書き込み、ネットワークアクセス、公開はそれぞれ
-個別の許可が必要です。基点や worktree が変わったら再確認して承認してください。
-この手順はホストの権限制御と隔離に依存します。
-
-### 更新と削除
-
-バージョンを上げて新しいディレクトリにビルドします。インストール済みのホスト
-ごとに、登録先にある古い marketplace を退避し、新しい marketplace を同じ場所へ
-移動します。
+更新時はバージョンを上げ、新しいディレクトリにビルドします。Claude Code 用の
+marketplace を登録済みのパスに移動します。
 
 ```bash
 bundle="$PWD/temp/takurot-personal"
-next="${bundle}-0.1.1"
-python3 skills-personal/build.py --version 0.1.1 --output "$next"
-```
-
-次のブロックはインストール済みのホストごとに実行します。`host` に `claude` または `codex` を指定してください。
-
-```bash
-host=claude
-previous="${bundle}-${host}-previous-0.1.0"
-test -d "$bundle/$host" && test -d "$next/$host" &&
+next="$bundle-0.1.1"
+previous="$bundle-claude-previous-0.1.0"
+python3 skills-personal/build.py --version 0.1.1 --output "$next" &&
+  test -d "$bundle/claude" && test -d "$next/claude" &&
   test ! -e "$previous" && test ! -L "$previous" &&
-  mv "$bundle/$host" "$previous" && mv "$next/$host" "$bundle/$host"
+  mv "$bundle/claude" "$previous" && mv "$next/claude" "$bundle/claude"
 ```
 
 2 回目の移動が失敗して登録先が空になった場合は、ホストのコマンドを実行する
-前に `$previous` を `$bundle/$host` へ戻してください。
-
-Claude Code はローカル marketplace とプラグインを更新します。Codex は登録済みの
-ローカル marketplace から新バージョンをインストールします。更新後は新しい
-セッションを開始します。
+前に `$previous` を `$bundle/claude` へ戻してください。
+差し替えが成功したら marketplace とプラグインを更新し、新しいセッションを開始します。
 
 ```bash
 claude plugin marketplace update takurot-personal
 claude plugin update takurot-stack@takurot-personal
-
-codex plugin add takurot-stack@takurot-personal
 ```
 
-削除するときは、該当するホストのコマンドで個人プラグインと marketplace を
-削除します。
+Claude Code からプラグインと marketplace を削除するには、次を実行します。
 
 ```bash
 claude plugin uninstall takurot-stack@takurot-personal
 claude plugin marketplace remove takurot-personal
-
-codex plugin remove takurot-stack@takurot-personal
-codex plugin marketplace remove takurot-personal
 ```
 
 既存の pstack のインストールと `pstack-models.md` はそのまま残してください。モデルを

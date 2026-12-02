@@ -1542,6 +1542,16 @@
         "ralph-loop",
         "ralph-loop-help"
       ]
+    },
+    {
+      "name": "takurot-stack",
+      "variant": "personal",
+      "version": "0.1.0+poteto.3e178d2",
+      "category": "Developer Tools",
+      "skills": [
+        "setup-takurot",
+        "takurot-mode"
+      ]
     }
   ],
   "files": {
@@ -4298,6 +4308,17 @@
     "codex-plugins/tailscale/skills/tailscale-setup/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex-plugins/tailscale/skills/tailscale-setup/SKILL.md": "2070714e8c220418c3d08540b72f1794510eab0471e0950b745d7f662ac10e7b",
     "codex-plugins/tailscale/skills/tailscale-setup/agents/openai.yaml": "516a7171aea06bd21fa4af67792ae3a5eecc947769c8426afcc3ff1141f200d5",
+    "codex-plugins/takurot-stack/.codex-plugin/plugin.json": "3fc430e56f18edf5e3ed961ec729c06fa7b2b1e12410c7bd2dc3b9ef54f0eb09",
+    "codex-plugins/takurot-stack/LICENSE": "ef5097ba1d3e7536145a2858e6e8dc3f54812f3eaa8032d3acfbeca19d0516b0",
+    "codex-plugins/takurot-stack/PROVENANCE.json": "043cd2a9e5aefb90632a3ca60c9db1f839f419ec317c1f5dd7a1b67005bbd8ba",
+    "codex-plugins/takurot-stack/skills/setup-takurot/SKILL.md": "16f86eb2d1c337a07831699d050e58160660a860d7e6852ec6c1e76ebf0a69ab",
+    "codex-plugins/takurot-stack/skills/setup-takurot/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+    "codex-plugins/takurot-stack/skills/setup-takurot/references/checkout-trust.md": "744bbf9dc7b4d430fc87f2a75603b52ce5efc14c299aca542309d0f1f841f060",
+    "codex-plugins/takurot-stack/skills/setup-takurot/references/checkout_trust.py": "73c9f2160b10245056f2b3ae077ecab00476a355ff21e9c326fc67a4439741e8",
+    "codex-plugins/takurot-stack/skills/takurot-mode/SKILL.md": "3e796137c97b56d1ff6051da1b7b1359bb9322e4662f0b9a16f49905558358af",
+    "codex-plugins/takurot-stack/skills/takurot-mode/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+    "codex-plugins/takurot-stack/skills/takurot-mode/references/checkout-trust.md": "744bbf9dc7b4d430fc87f2a75603b52ce5efc14c299aca542309d0f1f841f060",
+    "codex-plugins/takurot-stack/skills/takurot-mode/references/checkout_trust.py": "73c9f2160b10245056f2b3ae077ecab00476a355ff21e9c326fc67a4439741e8",
     "codex-plugins/teaching/.codex-plugin/plugin.json": "48414c7eac1b0a5957780742ab672189a16fd9b4c6e637c1d43e79fc0f205bab",
     "codex-plugins/teaching/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex-plugins/teaching/plugin.json": "2bf9deeb6241d9190b1c335502faac7063f39350c9abe4aed56a18112d0c2761",
