@@ -112,3 +112,29 @@ workflow tools disabled. The loopback comparisons establish what selected
 and unselected turns received. The live cases use selected Skills.
 A live checkout's sandbox enforcement, Codex's terminal picker, and other
 host and model versions remain unverified.
+
+## Enrolled Issue delivery on Codex
+
+Run the native integration fixture on macOS with Codex CLI 0.172.0 and
+Apple Command Line Tools.
+
+```bash
+python3 -B -m unittest tests.test_takurot_autonomy_integration
+python3 -B -m unittest tests.test_takurot_autonomy_runner
+```
+
+The native test accepts an Issue task on a newly advanced, enrolled base.
+Codex sends real task tool calls through app-server to the host runtime.
+The fixture uses a disposable Git repository, GitHub API responses, and
+a loopback model. It exercises lost push and PR responses and checks for one
+PR, two fast-forward-compatible pushes, zero host approval requests, and
+required CI success after a repair on the exact final revision. It also
+verifies that a failed check annotation reaches Codex and that the user's
+tracked, untracked, and ignored files keep their original contents.
+The runner tests exercise operating-system enforcement against reads and
+writes outside the task and access to an otherwise reachable local socket.
+
+The fixture does not publish to GitHub or call a real OpenAI model.
+Enrolled delivery is available on the tested Codex CLI version through the
+separate host launcher. Regular Skill selection still uses the strict
+contract. Claude Code does not package the enrolled runtime.

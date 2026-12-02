@@ -37,6 +37,11 @@ as found. Use no network requests, paid calls, installs, or delegation.
    `takurot-mode` invocation and any separate grants still needed. Readiness
    grants no trust or permission.
 
+In the Codex package, the trusted installed `runtime/autonomy.py status` reports
+local enrollment and runner and Codex binary availability. This read-only
+check leaves provider access unknown and does not activate enrollment. Use the
+enrollment status alongside the strict checkout observations above.
+
 For model configuration, direct the user to invoke `setup-pstack` separately
 on their host. That workflow overwrites the shared per-host pstack model file.
 Do not read, copy, or write that file on the user's behalf.

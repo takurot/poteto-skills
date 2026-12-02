@@ -126,7 +126,7 @@ codex plugin add codex-hooks@poteto-skills
 読み取り専用で準備状況を確認するときは `setup-takurot` を使います。
 どちらも明示的に選択して実行します。
 
-リポジトリのポリシーを使う前に、正規化した worktree の絶対パス、基点コミットの
+Skill を直接選択する場合は、正規化した worktree の絶対パス、基点コミットの
 完全な ID、そのコミットにある `docs/WORKFLOW.md` の blob ID を、対象チェックアウトと
 独立した情報源で確認し、承認してください。コードの実行、リポジトリへの書き込み、
 ネットワークアクセス、公開はそれぞれ個別の許可が必要です。基点や worktree が
@@ -153,6 +153,37 @@ Skill 選択に対応するクライアントで `$takurot-stack:setup-takurot` 
 ```bash
 codex plugin marketplace upgrade poteto-skills
 codex plugin remove takurot-stack@poteto-skills
+```
+
+#### macOS での登録済み Issue タスク
+
+Codex CLI 0.172.0、Apple Command Line Tools、GitHub CLI の認証、
+`requirements.txt` を導入した Homebrew Python 3.10 以上、ネイティブ Codex セッション用の
+`OPENAI_API_KEY` が必要です。`runtime` にインストール済み Codex プラグイン内の
+絶対パスを指定します。登録前に GitHub のリポジトリ ID、現在の `main` の SHA、
+その時点の `docs/WORKFLOW.md` の blob ID を独立した情報源で確認してください。
+
+```bash
+runtime="/absolute/path/to/installed/takurot-stack/runtime/autonomy.py"
+python3 -EsB "$runtime" status
+python3 -EsB "$runtime" enroll --repository-id "$repository_id" --base "$base" --workflow-blob "$workflow_blob"
+python3 -EsB "$runtime" start --issue 123 --delivery pr
+```
+
+`start` は指定した Issue の作業を許可し、ネイティブ Codex セッションを起動します。
+`--delivery local` を選ぶと、隔離チェックアウト内でローカルコミットまで進みます。
+表示された値を使い、`git -C <checkout> show <head>` で結果を確認できます。
+`pr` では専用ブランチと PR を更新し、必須 CI を確認できます。
+この公開経路には、CI の必須チェックの発行元と実行環境の隔離を示す GitHub 側の
+設定が必要です。登録対象の Actions ワークフローでは、GitHub ホストランナーを使い、
+トークン権限を空にしたうえで、CI の対象コミットを匿名で取得してください。
+確認できず停止した場合は、手動で公開する前に停止理由を確認してください。
+表示されたタスク ID を使うと再開できます。登録を失効すると、その登録に属する全タスクも
+失効します。
+
+```bash
+python3 -EsB "$runtime" resume "$task_id"
+python3 -EsB "$runtime" revoke
 ```
 
 ### Claude Code

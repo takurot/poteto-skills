@@ -189,6 +189,12 @@ does not repair contradictory instructions later in the Skill.
 
 ### 4.5 Development mode changes
 
+For enrolled Codex runs, start from the authenticated main tip in a task-owned
+checkout. The launcher applies this workflow's local gates there. Its publication
+profile checks the provider's CI rules and confines remote changes to the task
+branch and its pull request. Verify the enrolled runner with the local Git and
+GitHub fixture before changing that profile.
+
 Author `takurot-stack` in `skills-personal/src/`. Keep the trust contract in
 `skills-personal/src/shared/`. The personal builder copies the shared files into
 each installed Skill. Fix the source or the builder when an output needs to

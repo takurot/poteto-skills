@@ -17,6 +17,10 @@ PLUGIN = "takurot-stack"
 MARKETPLACE = "takurot-personal"
 SKILLS = ("setup-takurot", "takurot-mode")
 RESOURCES = ("checkout-trust.md", "checkout_trust.py")
+CODEX_RUNTIME = (
+    "autonomy.py", "autonomy_checkout.py", "autonomy_ci.py", "autonomy_codex.py",
+    "autonomy_github.py", "autonomy_runner.py",
+)
 DESCRIPTION = "Explicit poteto-skills workflow and read-only readiness."
 REPOSITORY = "https://github.com/takurot/poteto-skills"
 AUTHOR = {"name": "poteto-skills contributors"}
@@ -58,7 +62,7 @@ def write_json(path: Path, value: dict) -> None:
 def build(output: Path, version: str) -> None:
     available = paths(SOURCE)
     use = {f"{name}/SKILL.md" for name in SKILLS}
-    use.update(f"shared/{name}" for name in RESOURCES)
+    use.update(f"shared/{name}" for name in (*RESOURCES, *CODEX_RUNTIME))
     if missing := use - available.keys():
         raise ValueError(f"missing personal sources: {', '.join(sorted(missing))}")
     source = {name: available[name].read_bytes() for name in sorted(use)}
@@ -92,7 +96,16 @@ def build(output: Path, version: str) -> None:
             write_json(plugin / ".codex-plugin/plugin.json", {**identity, "skills": "./skills/"})
 
         (plugin / "LICENSE").write_bytes(license_bytes)
-        write_json(plugin / "PROVENANCE.json", provenance)
+        if host == "codex":
+            runtime = plugin / "runtime"
+            runtime.mkdir()
+            for name in CODEX_RUNTIME:
+                (runtime / name).write_bytes(source[f"shared/{name}"])
+        write_json(plugin / "PROVENANCE.json", {
+            **provenance,
+            "sha256": {path: value for path, value in provenance["sha256"].items()
+                       if host == "codex" or path.removeprefix("shared/") not in CODEX_RUNTIME},
+        })
         for name in SKILLS:
             skill = plugin / "skills" / name
             (skill / "references").mkdir(parents=True)
