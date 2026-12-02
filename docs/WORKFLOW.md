@@ -1,6 +1,6 @@
 # poteto-skills Development Workflow
 
-**Last updated:** 2026-11-14
+**Last updated:** 2026-12-02
 **Applies to:** `takurot/poteto-skills`
 
 This document defines how to update the Cursor source snapshot, convert Skills for
@@ -186,6 +186,34 @@ For every affected Skill, evaluate:
 If a Cursor capability has no equivalent, provide a bounded manual fallback or
 mark the Skill unavailable/experimental for that host. A compatibility preface
 does not repair contradictory instructions later in the Skill.
+
+### 4.5 Personal plugin changes
+
+Author `takurot-stack` in `skills-personal/src/`. Keep the trust contract in
+`skills-personal/src/shared/`. The personal builder copies the shared files into
+each installed Skill. Fix the source or the builder when an output needs to
+change.
+
+Use the separate [build and installation procedure](../README.md#personal-workflow-plugin).
+Build into a new directory and run the same command with `--check` against that
+directory. Increment the supplied plugin version before verifying an update.
+Run the packaging and inventory checks for personal package changes.
+
+```bash
+python3 -B -m unittest tests.test_takurot_packaging
+python3 -B scripts/validate_generated.py skills
+```
+
+For packaging changes, apply the pinned vendor rebuild in §6.3 and compare both
+generated host trees and the paired alternate catalog with the tracked files.
+Personal outputs belong outside the vendor tree and its marketplace.
+
+Use the [host verification commands](evidence/takurot-stack-hosts.md) to check
+installation, update, removal, and explicit loading. Run one host and one
+scenario at a time in isolated homes. Use the loopback probes by default. An
+authorized run of the live probe uses synthetic inputs and an explicit
+`--live` flag. Record host versions, outcome, and uncovered routes before
+updating the public instructions.
 
 ## 5. Test-first workflow
 

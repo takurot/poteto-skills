@@ -2,7 +2,7 @@
 
 [日本語](README_JP.md)
 
-**Last updated:** 2026-11-20
+**Last updated:** 2026-12-02
 
 A distribution of Skills from the official [`cursor/plugins`](https://github.com/cursor/plugins) collection, converted into formats that Claude Code and Codex can load.
 
@@ -120,6 +120,108 @@ Invoke `$codex-hooks:ralph-loop`, `$codex-hooks:advisor`, or `$codex-hooks:conti
 State stays under the project's `.poteto-hooks/`, separated by session identity. Do not commit that state. Activation requires the host's `CODEX_THREAD_ID`. Ralph has priority over advisor, followed by continual learning. The latter two do not issue reminders on hook-generated continuations. Hook trust, plugin installation, and feature activation are separate steps.
 
 Remove the plugin with `codex plugin remove codex-hooks@poteto-skills`. This removes its executable hooks, while project state remains available for inspection.
+
+## Personal workflow plugin
+
+`takurot-stack` is a separate local plugin for developing this repository.
+`setup-takurot` reports readiness and `takurot-mode` applies the approved
+development workflow. Both Skills require explicit selection.
+
+The [host verification record](docs/evidence/takurot-stack-hosts.md) covers
+local install, update, removal, and explicit Skill loading on Claude Code and
+Codex with a loopback provider. It also records eight synthetic decision cases
+on each host with live models and lists the results by model. Codex terminal
+picker behavior remains unverified.
+
+### Build and install
+
+Use Python 3.9 or newer from the repository root. Choose a new bundle directory under a
+parent directory you own. Keep the bundle at a stable location while it is
+registered as a local marketplace.
+
+```bash
+mkdir -p temp
+bundle="$PWD/temp/takurot-personal"
+python3 skills-personal/build.py --version 0.1.0 --output "$bundle"
+```
+
+For Claude Code:
+
+```bash
+claude plugin marketplace add "$bundle/claude"
+claude plugin install takurot-stack@takurot-personal
+```
+
+In a new Claude Code session, enter `/takurot-stack:setup-takurot` or
+`/takurot-stack:takurot-mode`.
+
+For Codex:
+
+```bash
+codex plugin marketplace add "$bundle/codex"
+codex plugin add takurot-stack@takurot-personal
+```
+
+Select `$takurot-stack:setup-takurot` or `$takurot-stack:takurot-mode` explicitly
+in a client that supports Skill selection. The Codex probe used the app-server
+Skill input with the installed names and paths.
+
+`setup-takurot` performs read-only diagnosis. Before using repository policy,
+verify and approve the canonical absolute worktree path, the full base commit,
+and the `docs/WORKFLOW.md` blob at that commit. Use a source independent of the
+checkout. Execution, repository writes, network access, and publication each
+require their own grants. Rebind after a base or worktree change. The workflow
+relies on host permissions and isolation.
+
+### Update or remove
+
+Build an incremented version in a fresh directory. For each installed host,
+move its previous marketplace root aside and move the new root into the
+registered path.
+
+```bash
+bundle="$PWD/temp/takurot-personal"
+next="${bundle}-0.1.1"
+python3 skills-personal/build.py --version 0.1.1 --output "$next"
+```
+
+Run the next block once for each installed host. Set `host` to `claude` or `codex`.
+
+```bash
+host=claude
+previous="${bundle}-${host}-previous-0.1.0"
+test -d "$bundle/$host" && test -d "$next/$host" &&
+  test ! -e "$previous" && test ! -L "$previous" &&
+  mv "$bundle/$host" "$previous" && mv "$next/$host" "$bundle/$host"
+```
+
+If the second move fails and the registered path is empty, move `$previous`
+back to `$bundle/$host` before running a host command.
+
+Refresh Claude Code's local marketplace and plugin, or install the updated
+version from Codex's existing local marketplace. Start a new host session
+after updating.
+
+```bash
+claude plugin marketplace update takurot-personal
+claude plugin update takurot-stack@takurot-personal
+
+codex plugin add takurot-stack@takurot-personal
+```
+
+Remove the personal plugin and its marketplace using the relevant host:
+
+```bash
+claude plugin uninstall takurot-stack@takurot-personal
+claude plugin marketplace remove takurot-personal
+
+codex plugin remove takurot-stack@takurot-personal
+codex plugin marketplace remove takurot-personal
+```
+
+Keep any existing pstack installation and its `pstack-models.md` in place.
+For a deliberate model change, run `setup-pstack` separately. It rewrites the
+shared pstack model configuration for the host.
 
 ## Conversion policy
 
