@@ -157,15 +157,6 @@ codex plugin marketplace upgrade poteto-skills
 codex plugin remove takurot-stack@poteto-skills
 ```
 
-If you installed the earlier local package, register or update `poteto-skills`
-first. Then switch to the GitHub package:
-
-```bash
-codex plugin remove takurot-stack@takurot-personal &&
-  codex plugin marketplace remove takurot-personal &&
-  codex plugin add takurot-stack@poteto-skills
-```
-
 ### Claude Code
 
 From the repository root, build the versioned local package with Python 3.9 or
