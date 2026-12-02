@@ -127,7 +127,7 @@ Use `takurot-mode` to follow this repository's approved development workflow.
 Run `setup-takurot` for read-only readiness checks. Both Skills require explicit
 selection.
 
-Before using repository policy, verify and approve the canonical absolute
+For direct Skill selection, verify and approve the canonical absolute
 worktree path, the full base commit, and the `docs/WORKFLOW.md` blob at that
 commit. Use a source independent of the checkout. Execution, repository writes,
 network access, and publication each require their own grants. Rebind after a
@@ -155,6 +155,40 @@ Update and remove the plugin with these commands, respectively:
 ```bash
 codex plugin marketplace upgrade poteto-skills
 codex plugin remove takurot-stack@poteto-skills
+```
+
+#### Enrolled Issue tasks on macOS
+
+Use the installed runtime with Codex CLI 0.172.0, Apple Command Line Tools,
+GitHub CLI authentication, Homebrew Python 3.10 or newer with
+`requirements.txt`, and
+`OPENAI_API_KEY` for the native Codex session. Set `runtime` to the absolute
+path under the installed Codex plugin. Independently verify the numeric
+GitHub repository ID, current `main` SHA, and its `docs/WORKFLOW.md` blob
+before enrolling.
+
+```bash
+runtime="/absolute/path/to/installed/takurot-stack/runtime/autonomy.py"
+python3 -EsB "$runtime" status
+python3 -EsB "$runtime" enroll --repository-id "$repository_id" --base "$base" --workflow-blob "$workflow_blob"
+python3 -EsB "$runtime" start --issue 123 --delivery pr
+```
+
+The `start` command authorizes one Issue and starts a native Codex session.
+Use `--delivery local` to keep the result in its isolated checkout and commit
+locally. To inspect the result, run `git -C <checkout> show <head>` using the
+printed values. A `pr` run can update its assigned branch and PR through
+required CI.
+It requires provider evidence for the required check sources and CI isolation.
+The enrolled Actions workflows must use hosted runners, an empty token
+permission set, and an anonymous checkout of the CI revision.
+If that evidence is missing, inspect the blocked outcome before taking any
+manual publication step. Use the printed task ID to resume. Revoking enrollment
+also revokes all tasks started under that enrollment.
+
+```bash
+python3 -EsB "$runtime" resume "$task_id"
+python3 -EsB "$runtime" revoke
 ```
 
 ### Claude Code

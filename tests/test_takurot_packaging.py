@@ -125,7 +125,16 @@ class PersonalPackagingTests(unittest.TestCase):
                 self.assertEqual(provenance["repository"], "https://github.com/takurot/poteto-skills")
                 self.assertEqual(provenance["source"], "skills-personal/src")
                 self.assertEqual(provenance["version"], manifest["version"])
-                self.assertEqual(provenance["sha256"], expected_hashes)
+                runtime = {
+                    "autonomy.py", "autonomy_checkout.py", "autonomy_ci.py",
+                    "autonomy_codex.py", "autonomy_github.py", "autonomy_runner.py",
+                } if host == "codex" else set()
+                self.assertEqual(set(tree(plugin / "runtime")), runtime)
+                runtime_hashes = {
+                    f"shared/{name}": hashlib.sha256((plugin / "runtime" / name).read_bytes()).hexdigest()
+                    for name in runtime
+                }
+                self.assertEqual(provenance["sha256"], {**expected_hashes, **runtime_hashes})
                 self.assertEqual(skill_names(plugin / "skills"), PERSONAL_SKILLS)
                 self.assertFalse(any(path.is_symlink() for path in host_root.rglob("*")))
 

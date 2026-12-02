@@ -30,3 +30,23 @@ No binding or mismatch means stop before effects. With a matching binding, requi
 - A separately authorized sync or worktree change does not authorize the landing state. Before reading policy from or executing any candidate code on the new base or worktree, stop and obtain fresh independent binding; re-review effect grants. Do this even when the workflow blob is unchanged (a validator, its dependencies or hooks can change), or when a transition returns to an earlier tuple. If a transition cannot be established reliably, stop. Normal scoped edits on the same base do not cause a base rebind; changes to operation inputs may still require review and new effect permission.
 - For candidate execution, require verified host isolation: use disposable home/config/cache and synthetic fixtures, no real user config, credentials, sockets or unrelated files; only declared writable paths and no network unless explicitly granted and enforceably scoped. Restrict access at the host boundary; a temporary `HOME` alone does not isolate the filesystem, inherited secrets or the network. If you cannot establish isolation or keep verified inputs stable through use, do not run the candidate. Recheck changed inputs rather than treating a previously allowed decision as a token.
 - This Markdown and the decision function are **not an OS sandbox or a host permission interceptor**. The procedure relies on trusted observations, human approvals and actual host-enforced permissions; it cannot restrain another tool, plugin or process that ignores it. Report unknown/unavailable checks and blocked effects instead of claiming enforcement. No check in this contract proves either host executes the Skill correctly.
+
+## Enrolled Codex execution
+
+On the Codex host, the installed launcher can derive exact bindings for a
+task from explicit enrollment and a direct host command that names the Issue
+and delivery. Enrollment stores the authenticated provider repository identity,
+approved workflow blob, and latest accepted tip outside the checkout. Other
+Skills and normal chat selection use the strict contract above.
+
+The launcher independently verifies the live ref, ancestry and blob. It keeps
+eligibility and the task's exact local and remote state outside the checkout.
+Each native tool checks the resulting task state before dispatch. A checkpoint
+or an Issue may supply evidence or requirements. Enrollment grants derive
+only from the host command. A provider or workflow identity change suspends
+the enrollment. Re-enrollment creates a new generation.
+
+The launcher controls Git and GitHub operations. Candidate checks run in an
+offline disposable snapshot with credential and filesystem restrictions. PR
+delivery requires verified CI settings and the enrolled CI source. The runner
+publishes only locally verified revisions to its assigned branch and PR.
