@@ -162,17 +162,19 @@ class CommittedPluginTreeTests(unittest.TestCase):
         self.assertEqual(
             self.marketplace, codex_plugins.marketplace_document(self.manifest["codex_plugins"])
         )
+        variants = {entry["name"]: entry.get("variant", "default")
+                    for entry in self.manifest["codex_plugins"]}
         for entry in self.marketplace["plugins"]:
             with self.subTest(plugin=entry["name"]):
                 root = ROOT / entry["source"]["path"]
-                self.assertEqual((root / "plugin.json").is_file(), entry["name"] != "codex-hooks")
+                self.assertEqual((root / "plugin.json").is_file(), variants[entry["name"]] == "default")
                 self.assertTrue((root / ".codex-plugin" / "plugin.json").is_file())
                 self.assertTrue((root / "LICENSE").is_file())
 
     def test_every_converted_skill_ships_in_exactly_one_default_plugin(self) -> None:
         shipped: dict[str, str] = {}
         for plugin in self.manifest["codex_plugins"]:
-            if plugin.get("variant") == "hooks":
+            if plugin.get("variant", "default") != "default":
                 continue
             for skill in plugin["skills"]:
                 self.assertNotIn(skill, shipped)
@@ -184,7 +186,7 @@ class CommittedPluginTreeTests(unittest.TestCase):
 
     def test_plugin_skills_match_the_codex_distribution(self) -> None:
         for plugin in self.manifest["codex_plugins"]:
-            if plugin.get("variant") == "hooks":
+            if plugin.get("variant", "default") != "default":
                 continue
             root = ROOT / "skills" / "codex-plugins" / plugin["name"]
             for skill in plugin["skills"]:

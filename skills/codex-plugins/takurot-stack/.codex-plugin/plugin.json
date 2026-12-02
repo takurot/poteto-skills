@@ -1,0 +1,11 @@
+{
+  "name": "takurot-stack",
+  "description": "Explicit poteto-skills workflow and read-only readiness.",
+  "author": {
+    "name": "poteto-skills contributors"
+  },
+  "version": "0.1.0+poteto.3e178d2",
+  "repository": "https://github.com/takurot/poteto-skills",
+  "license": "MIT",
+  "skills": "./skills/"
+}

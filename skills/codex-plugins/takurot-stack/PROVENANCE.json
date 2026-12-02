@@ -1,0 +1,11 @@
+{
+  "repository": "https://github.com/takurot/poteto-skills",
+  "source": "skills-personal/src",
+  "version": "0.1.0+poteto.3e178d2",
+  "sha256": {
+    "setup-takurot/SKILL.md": "3722c0f5fdf743b2350fd8b2242c8c7ae73a13c5c9fead7257fd4d89d56fe22a",
+    "shared/checkout-trust.md": "744bbf9dc7b4d430fc87f2a75603b52ce5efc14c299aca542309d0f1f841f060",
+    "shared/checkout_trust.py": "73c9f2160b10245056f2b3ae077ecab00476a355ff21e9c326fc67a4439741e8",
+    "takurot-mode/SKILL.md": "3d584ba751088b8d3fe8f0619c8a26dfec2d6cfbc38d293e240b13d7ed5c3a7b"
+  }
+}

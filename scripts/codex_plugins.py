@@ -5,9 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import runpy
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Iterable, Protocol
 
 PLUGIN_DIRECTORY = "codex-plugins"
@@ -175,6 +177,32 @@ def write_plugins(
     return entries
 
 
+def write_personal_plugin(destination: Path, builder: Path) -> dict[str, object]:
+    personal = runpy.run_path(str(builder))
+    name = personal["PLUGIN"]
+    root = destination / name
+    if root.exists():
+        raise ValueError(f"personal plugin name conflicts with a generated plugin: {name}")
+    base_version = "0.1.0"
+    with TemporaryDirectory(prefix="poteto-personal-plugin-") as temporary:
+        bundle = Path(temporary).resolve()
+        personal["build"](bundle, base_version)
+        shutil.copytree(bundle / "codex" / "plugins" / name, root)
+    version = plugin_version({"version": base_version}, tree_digest([root], root))
+    for file in (".codex-plugin/plugin.json", "PROVENANCE.json"):
+        path = root / file
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["version"] = version
+        write_json(path, document)
+    return {
+        "name": name,
+        "variant": "personal",
+        "version": version,
+        "category": "Developer Tools",
+        "skills": sorted(personal["SKILLS"]),
+    }
+
+
 def marketplace_document(entries: list[dict[str, object]]) -> dict[str, object]:
     return {
         "name": MARKETPLACE_NAME,
@@ -217,7 +245,7 @@ def verify_plugins(output: Path, entries: object) -> None:
             raise ValueError(f"{output}: unsafe Codex plugin name")
         root = output / PLUGIN_DIRECTORY / name
         variant = entry.get("variant", "default")
-        if variant not in ("default", "hooks"):
+        if variant not in ("default", "hooks", "personal"):
             raise ValueError(f"{root}: unsupported plugin variant")
         manifests_to_check = [root / ".codex-plugin" / "plugin.json"]
         if variant == "default":
@@ -233,6 +261,17 @@ def verify_plugins(output: Path, entries: object) -> None:
             raise ValueError(f"{root}: skill set differs from the plugin inventory")
         if variant == "hooks":
             verify_hook_plugin(root, entry, output)
+            continue
+        if variant == "personal":
+            provenance = root / "PROVENANCE.json"
+            if (not provenance.is_file() or
+                    json.loads(provenance.read_text(encoding="utf-8")).get("version") != entry["version"]):
+                raise ValueError(f"{root}: personal plugin provenance does not match its inventory")
+            for skill in shipped:
+                policy = root / "skills" / skill / "agents/openai.yaml"
+                if (not policy.is_file() or
+                        policy.read_text(encoding="utf-8") != "policy:\n  allow_implicit_invocation: false\n"):
+                    raise ValueError(f"{root}: personal Skill {skill} must be explicit-only")
             continue
         for skill in shipped:
             if directory_files(root / "skills" / skill) != directory_files(
