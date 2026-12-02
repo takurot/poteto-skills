@@ -155,15 +155,6 @@ codex plugin marketplace upgrade poteto-skills
 codex plugin remove takurot-stack@poteto-skills
 ```
 
-以前のローカルパッケージをインストール済みの場合は、先に `poteto-skills` を
-登録または更新してから、GitHub 配布版へ切り替えてください。
-
-```bash
-codex plugin remove takurot-stack@takurot-personal &&
-  codex plugin marketplace remove takurot-personal &&
-  codex plugin add takurot-stack@poteto-skills
-```
-
 ### Claude Code
 
 リポジトリのルートで Python 3.9 以降を使い、バージョン付きローカルパッケージを
