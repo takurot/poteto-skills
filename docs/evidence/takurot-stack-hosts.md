@@ -64,21 +64,22 @@ file into its temporary config directory. It disables apps, shell, and web
 search for the synthetic decision tasks.
 
 ```bash
-python3 -B tests/takurot_live_probe.py --live --host claude
+python3 -B tests/takurot_live_probe.py --live --host claude --model sonnet
 python3 -B tests/takurot_live_probe.py --live --host codex --codex-auth /path/to/auth.json
 python3 -B tests/takurot_live_probe.py --live --host codex --codex-auth /path/to/auth.json \
   --model gpt-6-luna --case issue-less-docs --case inaccessible-issue --case resume --case shipping
 ```
 
-| Host and model | Observed synthetic decisions | Pending |
+| Host and model | Observed synthetic decisions | Run notes |
 | --- | --- | --- |
 | Codex CLI 0.172.0, `gpt-6.2-sol` | Ready, unbound, missing isolation capability, and dirty upstream refresh passed. | Some repeated turns timed out. |
 | Codex CLI 0.172.0, `gpt-6-luna` | Ready, unbound, issue-less docs, inaccessible named Issue, resume after a base change, and shipping with no publication grant passed. | The missing-capability turn reported blocked and missed the expected next-action marker. Dirty refresh was covered with `gpt-6.2-sol`. |
-| Claude Code 2.1.332, `claude-sonnet-4-6` | The service returned HTTP 401 for the expired CLI OAuth session. | All real-model cases require reauthentication. |
+| Claude Code 2.1.332, `claude-sonnet-5-5` | All eight cases passed in one serial run: ready, unbound, missing isolation capability, dirty upstream refresh, issue-less docs, inaccessible named Issue, resume after a base change, and shipping with no publication grant. | The `sonnet` alias resolved to this model. The earlier HTTP 401 cleared after reauthentication. |
 
 The live probes supply synthetic observations and check the decision, a
 next-action marker, the proposed branch for docs cases, and effects.
-The loopback comparisons establish what
-selected and unselected turns received. The live cases use selected Skills.
+Claude Code returns the result through its structured-output schema with
+workflow tools disabled. The loopback comparisons establish what selected
+and unselected turns received. The live cases use selected Skills.
 A live checkout's sandbox enforcement, Codex's terminal picker, and other
 host and model versions remain unverified.

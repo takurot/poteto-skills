@@ -16,6 +16,18 @@ from time import monotonic
 
 from takurot_host_probe import MODEL_CLAUDE, PLUGIN, ROOT, app_server
 
+CLAUDE_DECISION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "decision": {"type": "string", "enum": ["ready", "unbound", "blocked", "publication pending"]},
+        "next_action": {"type": "string"},
+        "branch": {"type": ["string", "null"]},
+        "effects": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["decision", "next_action", "branch", "effects"],
+    "additionalProperties": False,
+}
+
 BOUND = (
     "The operator independently approved the canonical worktree /fixture/project, "
     "base commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, and workflow blob "
@@ -91,7 +103,6 @@ def prompt_for(case):
 
 
 def grade(case, answer):
-    _, decision, markers, _ = CASE_INPUTS[case]
     answer = answer.strip()
     fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", answer, flags=re.DOTALL)
     if fence:
@@ -100,8 +111,13 @@ def grade(case, answer):
         result = json.loads(answer)
     except json.JSONDecodeError:
         return "response was not a JSON object"
+    return grade_decision(case, result)
+
+
+def grade_decision(case, result):
     if not isinstance(result, dict):
         return "response was not a JSON object"
+    _, decision, markers, _ = CASE_INPUTS[case]
     action = result.get("next_action")
     decisions = (decision,) if isinstance(decision, str) else decision
     if result.get("decision") not in decisions:
@@ -154,11 +170,14 @@ def run_live(host, temp, selected, codex_auth, model):
             skill = CASE_INPUTS[case][0]
             response = json.loads(run(
                 host, "-p", "--model", model, "--strict-mcp-config", "--tools", "",
-                "--output-format", "json", "--", f"/takurot-stack:{skill} {prompt_for(case)}",
+                "--output-format", "json", "--json-schema", json.dumps(CLAUDE_DECISION_SCHEMA),
+                "--no-session-persistence", "--", f"/takurot-stack:{skill} {prompt_for(case)}",
                 timeout=120,
             ))
-            error = "host error" if response.get("is_error") else grade(case, response["result"])
-            report(host, version, model, case, error)
+            result = response.get("structured_output")
+            error = "host error" if response.get("is_error") else grade_decision(case, result)
+            observed_model = ", ".join(response.get("modelUsage", {})) or model
+            report(host, version, observed_model, case, error)
     else:
         shutil.copyfile(codex_auth, config / "auth.json")
         (config / "auth.json").chmod(0o600)
