@@ -70,5 +70,10 @@ jobs:
         with:
           path: ~/.cache/poteto-skills
           key: tla2tools-${{ hashFiles('skills/claude-code/skills/statechart/scripts/run.ts') }}
-      - name: Run the statechart tests, including TLC, on both hosts
-        run: scripts/test_statechart.sh --tlc
+      - name: Install the Lean version the Skill pins
+        run: |
+          lean_version=$(grep -o 'lean-[0-9]\+\.[0-9]\+\.[0-9]\+' skills/claude-code/skills/statechart/scripts/lean/toolchain.ts | head -n1 | sed 's/^lean-//')
+          curl --fail --silent --show-error --location https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          "$HOME/.elan/bin/elan" toolchain install "leanprover/lean4:v${lean_version}"
+      - name: Run the statechart tests, including TLC and Lean, on both hosts
+        run: scripts/test_statechart.sh --tlc --lean
