@@ -58,3 +58,17 @@ jobs:
             --marketplace regenerated-marketplace.json
           diff -qr skills regenerated-skills
           diff -q .agents/plugins/marketplace.json regenerated-marketplace.json
+
+  statechart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/poteto-skills
+          key: tla2tools-${{ hashFiles('skills/claude-code/skills/statechart/scripts/run.ts') }}
+      - name: Run the statechart tests, including TLC, on both hosts
+        run: scripts/test_statechart.sh --tlc
