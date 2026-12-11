@@ -263,6 +263,18 @@ claude plugin validate skills/claude-code
 does not prove that every generated Skill, referenced resource, or runtime
 workflow works.
 
+### 6.1a Statechart tests
+
+The converted `statechart` Skill ships its own test suite. `unittest` does not run
+it, so run it after any change that regenerates that Skill:
+
+```bash
+scripts/test_statechart.sh --tlc          # add --lean when the Skill has a Lean mode
+```
+
+Without `--tlc` and `--lean`, tests that need TLC or Lean skip silently. With them,
+a skipped test is a failure. CI runs the `--tlc` tier on both hosts.
+
 ### 6.2 Inventory and generated-output checks
 
 ```bash
