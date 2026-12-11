@@ -15,9 +15,9 @@ A distribution of Skills from the official [`cursor/plugins`](https://github.com
 - `scripts/build_skills.py` — Conversion script that regenerates the distributions from `ref/plugins`
 - `skills/manifest.json` — Manifest recording source paths, licenses, versions, compatibility notes, and generated-file checksums
 
-Only Skills declared by each Cursor plugin's `plugin.json` are converted. Plugins that contain only MCP configuration are not converted because they are not Skills. Two duplicate Skill pairs are consolidated by selecting either the more self-contained copy or the copy from the canonical plugin. The current source revision generates 110 Skills for each host.
+Only Skills declared by each Cursor plugin's `plugin.json` are converted. Plugins that contain only MCP configuration are not converted because they are not Skills. Two duplicate Skill pairs are consolidated by selecting either the more self-contained copy or the copy from the canonical plugin. The current source revision generates 112 Skills for each host.
 
-Both distributions include pstack 0.15.46. See the [pinned upstream source](https://github.com/cursor/plugins/tree/fbb86c09bbb4a25e490aaed136899ced1e9140e4/pstack).
+Both distributions include pstack 0.15.51. See the [pinned upstream source](https://github.com/cursor/plugins/tree/aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb/pstack).
 
 ## Installation
 
@@ -59,7 +59,7 @@ You can also select individual Skills:
 Each `--skill` value must be a non-empty, exact Skill name. Repeat the option to
 select multiple Skills; omit it entirely to install all Skills.
 
-The default set currently installs 109 production-ready Skills. `docs-canvas` is
+The default set currently installs 111 production-ready Skills. `docs-canvas` is
 listed in `--list` but excluded because its upstream workflow is still a
 placeholder. To evaluate its host-specific fallback and bundled smoke artifact,
 select it explicitly with `--skill docs-canvas`; the installer prints an
@@ -83,7 +83,7 @@ Forced updates are staged on the destination filesystem. If activation fails aft
 
 ## Codex plugins
 
-The Codex Skills are also packaged as Codex plugins, one per upstream Cursor plugin (22 plugins, 109 Skills), and listed in `.agents/plugins/marketplace.json`. This is an alternative to `install.sh`.
+The Codex Skills are also packaged as Codex plugins, one per upstream Cursor plugin (22 plugins, 111 Skills), and listed in `.agents/plugins/marketplace.json`. This is an alternative to `install.sh`.
 
 ```bash
 codex plugin marketplace add takurot/poteto-skills
@@ -270,6 +270,7 @@ Skill instructions and local resources can be converted, but Cursor-specific run
 - Skills that operate the Cursor SDK or Cursor Cloud Agents still require Cursor credentials and services.
 - Named Cursor subagents are not registered automatically. Their original definitions are bundled under `references/cursor-agents/` for use as prompts with an available general-purpose subagent.
 - pstack on Codex: every converted pstack Skill bundles `references/codex-adapter.md` (source: `scripts/adapters/pstack-codex.md`). It maps `Task` to `spawn_agent` (with `task_name`, and `fork_turns: "none"` for fresh-context workers) and `wait_agent`, `resume` to `followup_task`, `AskQuestion` to `request_user_input`, todo lists to `update_plan` when offered (else the reply), named subagents to a brief that embeds the bundled definition, and the current transcript to the `$CODEX_THREAD_ID` rollout file. Cursor Automations, `/loop`, and Cursor cloud agents are skipped with a one-line note instead of being reported as run. The tool names were checked against Codex CLI 0.169.0; the adapter tells the agent to follow the session's own tool schemas when they differ.
+- Two upstream wordings are kept as written. `no-prose` lists `.cursor/rules/**` but not Claude Code's `.claude/rules/**`; the Codex adapter maps rule files to `AGENTS.md`. The Eval playbook asks for a judge from another vendor and names a Claude model for agents that only dispatch. Use only models the host accepts, and say so when no second vendor is available instead of reporting that a judge ran.
 - `setup-pstack` writes a shared per-host Markdown file. The host does not load it as configuration; converted pstack Skills read it explicitly when invoked and use only model identifiers accepted by that host.
 
 Each converted Skill also starts with a compatibility note that prevents unavailable host capabilities from being reported as executed. See `skills/manifest.json` for per-Skill constraints.

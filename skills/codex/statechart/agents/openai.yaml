@@ -1,5 +1,5 @@
 interface:
   display_name: "Statechart"
-  short_description: "Check a TLA+ model of a system that moves between states,..."
+  short_description: "Check a TLA+ model with TLC or a Lean 4 proof and draw it as..."
 policy:
   allow_implicit_invocation: false

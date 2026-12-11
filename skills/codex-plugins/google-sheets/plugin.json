@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "google-sheets",
-  "version": "1.1.0+poteto.b42fe9f",
+  "version": "1.1.1+poteto.22f84bb",
   "description": "Read, write, and append spreadsheet data.",
   "author": {
     "name": "Cursor"

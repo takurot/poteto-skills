@@ -3,7 +3,7 @@ name: setup-pstack
 description: "Configure which models pstack uses per role and at what reasoning budget. Detects your available models and writes a shared file that converted pstack Skills read explicitly. Use for /setup-pstack, \"configure pstack models\", \"pstack budget\", or changing pstack's model choices."
 ---
 
-> Claude Code compatibility: converted from Cursor plugin `pstack` v0.15.46.
+> Claude Code compatibility: converted from Cursor plugin `pstack` v0.15.51.
 > Use the host's equivalent tool or subagent interface when the text names a Cursor-specific control.
 > Never claim that an unavailable hook, MCP server, named agent, or Cursor service ran.
 

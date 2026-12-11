@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "x",
-  "version": "2.11.1+poteto.7fa003c",
+  "version": "2.11.2+poteto.8074d52",
   "description": "Search posts, read timelines, pull trends, explore Spaces and communities, manage lists and bookmarks, access X Chat, schedule X calls, and manage livestreams.",
   "author": {
     "name": "Cursor"

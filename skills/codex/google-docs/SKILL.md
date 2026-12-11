@@ -4,7 +4,7 @@ description: "Author and edit Google Docs with the google-docs tools - structure
 license: MIT
 ---
 
-> Codex compatibility: converted from Cursor plugin `google-docs` v1.1.0.
+> Codex compatibility: converted from Cursor plugin `google-docs` v1.1.1.
 > Use the host's equivalent tool or subagent interface when the text names a Cursor-specific control.
 > Never claim that an unavailable hook, MCP server, named agent, or Cursor service ran.
 > This skill requires the corresponding MCP server to be configured separately.
