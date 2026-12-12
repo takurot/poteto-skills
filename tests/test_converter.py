@@ -1,4 +1,5 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -391,6 +392,44 @@ class OutputSafetyTests(ConverterFixture):
 
         with self.assertRaisesRegex(ValueError, "symlink output"):
             build_skills.build(self.source, link, force=True)
+
+
+class SourceRevisionTests(ConverterFixture):
+    def git(self, root, *args):
+        return subprocess.check_output(
+            ["git", "-C", str(root), "-c", "user.name=Fixture",
+             "-c", "user.email=test@example.org", *args], text=True,
+        ).strip()
+
+    def test_nested_export_never_borrows_parent_revision(self):
+        self.git(self.root, "init", "-q")
+        self.git(self.root, "commit", "--allow-empty", "-qm", "parent")
+        skill = self.add_plugin("demo", "alpha")
+        build_skills.build(self.source, self.output)
+        self.assertIsNone(json.loads((self.output / "manifest.json").read_text())["source_revision"])
+        (self.source / "demo/README.md").write_text("docs")
+        with (skill / "SKILL.md").open("a") as stream:
+            stream.write("[docs](../../README.md)")
+        with self.assertRaisesRegex(ValueError, "cannot pin link"):
+            build_skills.build(self.source, self.output)
+
+    def test_checkout_and_linked_worktree_pin_their_own_revision(self):
+        skill = self.add_plugin("demo", "alpha")
+        (self.source / "demo/README.md").write_text("docs")
+        with (skill / "SKILL.md").open("a") as stream:
+            stream.write("[docs](../../README.md)")
+        self.git(self.source, "init", "-q")
+        self.git(self.source, "add", ".")
+        self.git(self.source, "commit", "-qm", "source")
+        linked = self.root / "linked"
+        self.git(self.source, "worktree", "add", "-q", "--detach", str(linked))
+        self.git(linked, "commit", "--allow-empty", "-qm", "linked")
+        for root in (self.source, linked):
+            with self.subTest(root=root):
+                revision = self.git(root, "rev-parse", "HEAD")
+                build_skills.build(root, self.output)
+                self.assertIn(f"/blob/{revision}/demo/README.md",
+                              (self.output / "codex/alpha/SKILL.md").read_text())
 
 
 if __name__ == "__main__":

@@ -284,6 +284,8 @@ python3 scripts/validate_generated.py skills
 
 `ref/` はこのリポジトリには含めません。すでに `ref/plugins` がある場合は、そのリポジトリを更新してから変換してください。変換スクリプトは `plugin.json` の `skills` 宣言だけを探索し、`skills/` と `.agents/plugins/marketplace.json` を決定的に再生成します。
 
+変換元が Git ワークツリー（リンクされたワークツリーを含む）のルートの場合に限り、そのリビジョンを使用します。別のリポジトリ内に展開したアーカイブはリビジョンなしとして扱い、コミット固定の上流 URL が必要なリンクがある場合は変換を中止します。
+
 manifestとsidecar checksumで生成treeを保護します。通常の再生成は、変更・追加・欠落した
 生成ファイルがあると拒否します。ローカル作業を確認・退避し、認識済み生成treeを意図的に
 置き換える場合だけ `--force` を使用してください。

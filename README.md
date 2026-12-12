@@ -289,6 +289,8 @@ python3 scripts/validate_generated.py skills
 
 The `ref/` directory is not included in this repository. If `ref/plugins` already exists, update that repository before converting. The builder discovers only the `skills` directories declared by `plugin.json` and deterministically regenerates `skills/` and `.agents/plugins/marketplace.json`.
 
+Only a Git worktree root (including a linked worktree) supplies the source revision. An exported directory inside another repository has no revision. Conversion stops if a link requires a pinned upstream URL.
+
 The manifest and its sidecar checksum protect the generated tree. A normal rebuild
 refuses modified, added, or missing generated files. Review and preserve local work;
 use `--force` only when intentionally replacing a recognized generated tree.
