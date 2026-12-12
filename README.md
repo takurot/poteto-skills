@@ -65,6 +65,22 @@ placeholder. To evaluate its host-specific fallback and bundled smoke artifact,
 select it explicitly with `--skill docs-canvas`; the installer prints an
 experimental warning.
 
+Preview a selection offline before copying. For example, in an empty project the following command prints these lines among others.
+
+```bash
+./install.sh --scope project --target codex --plan --skill dyl-mode
+```
+
+```text
+codex dyl-mode selected
+  dyl-mode requires pstack and cursor-team-kit; check shared siblings:
+  codex pstack/setup-pstack missing (add --skill setup-pstack for this host)
+```
+
+The plan checks each target separately. Add the suggested `--skill` options for that host and rerun the plan. Remove `--plan` only when ready to install. The plan never installs dependencies or contacts a service, even with `--force`.
+
+Only `dyl-mode` has reviewed metadata. It requires pstack and cursor-team-kit. The plan checks selected siblings and installation markers. `selected` means requested, `present` means the target has a `SKILL.md`, and `missing` means the sibling is absent. `unknown` indicates an incomplete path, unavailable source or unreviewed requirements. Check playbooks, principle leaves, optional tools and the named agent in the host. File presence alone cannot establish runtime readiness.
+
 Main options:
 
 - `--dry-run` — Show planned operations without writing files

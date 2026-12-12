@@ -65,6 +65,22 @@ Claude Code は `<project>/.claude/skills/`、Codex は `<project>/.agents/skill
 ホスト別fallbackと同梱スモーク成果物を評価する場合だけ `--skill docs-canvas` で明示的に選択してください。
 インストーラはexperimental警告を表示します。
 
+コピー前に、選択した Skill の依存関係をオフラインで確認できます。空のプロジェクトで実行した場合の出力例を一部示します。
+
+```bash
+./install.sh --scope project --target codex --plan --skill dyl-mode
+```
+
+```text
+codex dyl-mode selected
+  dyl-mode requires pstack and cursor-team-kit; check shared siblings:
+  codex pstack/setup-pstack missing (add --skill setup-pstack for this host)
+```
+
+対象ホストごとに確認します。必要なホストに対して、表示された `--skill` オプションを追加して再確認してください。インストールするときに `--plan` を外します。`--force` を付けても、プラン表示時には自動インストールや外部通信を行いません。
+
+確認済みの依存情報は、pstack と cursor-team-kit を必要とする `dyl-mode` のみです。関連 Skill の選択とインストールの目印を調べます。`selected` は選択済み、`present` は対象に `SKILL.md` が存在、`missing` は関連 Skill が未配置、`unknown` は配置が不完全、配布元に存在しない、または依存情報が未確認であることを示します。ファイルの存在だけでは実行可能か判定できません。プレイブック、原則の個別ファイル、任意のツール、名前付きエージェントはホストで確認してください。
+
 主なオプション:
 
 - `--dry-run` — 書き込まずに予定を表示
