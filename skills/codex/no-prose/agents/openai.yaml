@@ -1,0 +1,5 @@
+interface:
+  display_name: "No Prose"
+  short_description: "Audit unstructured agent-facing prose, replace enforceable..."
+policy:
+  allow_implicit_invocation: false

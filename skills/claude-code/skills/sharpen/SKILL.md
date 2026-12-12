@@ -4,7 +4,7 @@ description: "Make a task deeper, not bigger, then rewrite the prompt. Use for /
 disable-model-invocation: true
 ---
 
-> Claude Code compatibility: converted from Cursor plugin `pstack` v0.15.46.
+> Claude Code compatibility: converted from Cursor plugin `pstack` v0.15.51.
 > Use the host's equivalent tool or subagent interface when the text names a Cursor-specific control.
 > Never claim that an unavailable hook, MCP server, named agent, or Cursor service ran.
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "google-slides",
-  "version": "1.1.0+poteto.a5da85b",
+  "version": "1.1.1+poteto.17dcf94",
   "description": "Create, edit, and render presentations.",
   "author": {
     "name": "Cursor"

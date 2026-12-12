@@ -3,7 +3,7 @@ name: google-sheets
 description: "Build and edit Google Sheets with the google-sheets tools - values, formatting, charts, conditional formatting, structure, validation, named and protected ranges. Use when creating a spreadsheet or dashboard, formatting cells, adding or fixing charts, or reorganizing tabs and rows."
 ---
 
-> Claude Code compatibility: converted from Cursor plugin `google-sheets` v1.1.0.
+> Claude Code compatibility: converted from Cursor plugin `google-sheets` v1.1.1.
 > Use the host's equivalent tool or subagent interface when the text names a Cursor-specific control.
 > Never claim that an unavailable hook, MCP server, named agent, or Cursor service ran.
 > This skill requires the corresponding MCP server to be configured separately.
