@@ -178,7 +178,8 @@ The `start` command authorizes one Issue and starts a native Codex session.
 Use `--delivery local` to keep the result in its isolated checkout and commit
 locally. To inspect the result, run `git -C <checkout> show <head>` using the
 printed values. A `pr` run can update its assigned branch and PR through
-required CI.
+required CI. A repair requires current failing checks for the recorded PR,
+published head, base, and merge commit both before editing and before pushing.
 It requires provider evidence for the required check sources and CI isolation.
 The enrolled Actions workflows must use hosted runners, an empty token
 permission set, and an anonymous checkout of the CI revision.
