@@ -207,6 +207,21 @@ backup_for() {
   fi
 }
 
+executable_files() (
+  cd "$1" || exit 1
+  find . -type f -perm -100 -print0 | while IFS= read -r -d '' file; do
+    printf '%q\n' "$file"
+  done | LC_ALL=C sort
+)
+
+identical_skill() {
+  local source_executables destination_executables
+  diff -qr "$1" "$2" >/dev/null 2>&1 || return 1
+  source_executables=$(executable_files "$1") || return 1
+  destination_executables=$(executable_files "$2") || return 1
+  [ "$source_executables" = "$destination_executables" ]
+}
+
 plan_platform() {
   local platform=$1 destination_root=$2 source_root=$3
   local skill dependency name path status
@@ -281,7 +296,7 @@ install_platform() {
     destination="$destination_root/$name"
 
     if [ -d "$destination" ] && [ ! -L "$destination" ] && \
-      diff -qr "$source_skill" "$destination" >/dev/null 2>&1; then
+      identical_skill "$source_skill" "$destination"; then
       printf 'unchanged %s: %s\n' "$platform" "$name"
       continue
     fi

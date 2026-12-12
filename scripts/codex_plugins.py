@@ -9,6 +9,7 @@ import runpy
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from stat import S_IXUSR
 from tempfile import TemporaryDirectory
 from typing import Iterable, Protocol
 
@@ -64,11 +65,15 @@ def plan_plugins(skills: Iterable[PluginSkill], experimental: set[str]) -> list[
     return plans
 
 
-def tree_digest(roots: Iterable[Path], base: Path) -> str:
+def tree_digest(
+    roots: Iterable[Path], base: Path, *, track_executable: bool = True
+) -> str:
     digest = hashlib.sha256()
     for root in roots:
         files = [root] if root.is_file() else sorted(p for p in root.rglob("*") if p.is_file())
         for path in files:
+            if track_executable and path.stat().st_mode & S_IXUSR:
+                digest.update(b"\0executable\0")
             digest.update(path.relative_to(base).as_posix().encode("utf-8"))
             digest.update(b"\0")
             digest.update(path.read_bytes())
@@ -424,7 +429,10 @@ def verify_hook_plugin(root: Path, entry: dict[str, object], output: Path) -> No
         expected_files.add("skills/" + name + "/LICENSE")
     if set(directory_files(root)) != expected_files:
         raise ValueError(f"{root}: undeclared hook resources")
-    digest = tree_digest([root / p for p in HOOK_CONTENT_PATHS], root)
+    digest = tree_digest(
+        [root / p for p in HOOK_CONTENT_PATHS], root,
+        track_executable=manifest.get("schema_version", 0) >= 4,
+    )
     version = plugin_version({"version": "1.0.0"}, digest)
     if version != entry.get("version"):
         raise ValueError(f"{root}: hook version does not match resources")

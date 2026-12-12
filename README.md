@@ -88,7 +88,7 @@ Main options:
 - `--scope user|project` — Select the installation scope
 - `--target claude|codex|both` — Select the target host
 
-By default, an existing Skill with the same name is not overwritten and is reported as `skipped`. Identical installations are reported as `unchanged`.
+By default, an existing Skill with the same name is not overwritten and is reported as `skipped`. Installations with matching contents and executable flags are reported as `unchanged`.
 
 Backups are kept outside active Skill discovery directories:
 
@@ -109,7 +109,7 @@ codex plugin add pstack@poteto-skills
 
 - Skills from a plugin are named `<plugin>:<skill>`, so pstack's mode is `$pstack:poteto-mode`. Only Skills that allow implicit invocation appear in the model's Skill list. The explicit-only ones run when you name them.
 - Upgrade with `codex plugin marketplace upgrade poteto-skills`. Remove with `codex plugin remove pstack@poteto-skills`.
-- Upstream plugins use `<upstream version>+poteto.<content hash>`, so content changes install as a new version.
+- Upstream plugins use `<upstream version>+poteto.<content hash>`, so changes to contents or executable flags install as a new version.
 - Do not install the same Skill with both `install.sh` and a plugin. The two copies share names and the plugin one is namespaced.
 - `dyl-stack` expects the `pstack` plugin, which it finds beside `setup-pstack`.
 - These 22 plugins have no hooks. `ralph-loop`, `advisor`, and `continual-learning` keep their manual fallbacks.

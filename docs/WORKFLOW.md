@@ -307,7 +307,7 @@ For the Codex plugins, also verify:
 - the marketplace catalog matches `manifest.json` and every `source.path`
   exists inside the repository;
 - each ordinary plugin has both manifests, a `LICENSE`, and a version of the form
-  `<upstream version>+poteto.<hash>` that changes when its content changes;
+  `<upstream version>+poteto.<hash>` that changes with file content or Git executable flags;
 - a clean, isolated Codex home can add the marketplace and install every plugin
   (`CODEX_HOME=<temp dir> codex plugin marketplace add <repo>`, then
   `codex plugin add <name>@poteto-skills`), and `codex debug prompt-input`
@@ -355,7 +355,7 @@ python3 scripts/build_skills.py --source ref/plugins --output "$first_output/gen
   --marketplace "$first_output/marketplace.json"
 python3 scripts/build_skills.py --source ref/plugins --output "$second_output/generated" \
   --marketplace "$second_output/marketplace.json"
-diff -qr "$first_output/generated" "$second_output/generated"
+git -c core.fileMode=true diff --no-index --name-status -- "$first_output/generated" "$second_output/generated"
 diff -q "$first_output/marketplace.json" "$second_output/marketplace.json"
 ```
 

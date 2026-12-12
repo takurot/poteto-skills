@@ -251,12 +251,9 @@ class OutputSafetyTests(ConverterFixture):
 
         build_skills.build(self.source, self.output, force=True)
         manifest_file = self.output / "manifest.json"
-        manifest_file.write_text(
-            manifest_file.read_text(encoding="utf-8").replace(
-                '"schema_version": 3', '"schema_version": 999'
-            ),
-            encoding="utf-8",
-        )
+        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+        manifest["schema_version"] = 999
+        manifest_file.write_text(json.dumps(manifest), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "locally modified"):
             build_skills.build(self.source, self.output)
 

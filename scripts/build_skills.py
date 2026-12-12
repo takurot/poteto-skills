@@ -13,6 +13,7 @@ import tempfile
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from stat import S_IXUSR
 
 import yaml
 
@@ -1159,6 +1160,10 @@ def generated_file_hashes(output: Path) -> dict[str, str]:
     return hashes
 
 
+def executable_files(output: Path, paths: dict[str, str]) -> list[str]:
+    return sorted(path for path in paths if (output / path).stat().st_mode & S_IXUSR)
+
+
 def read_generated_manifest(output: Path) -> dict[str, object]:
     manifest_file = output / "manifest.json"
     try:
@@ -1196,6 +1201,15 @@ def verify_generated_output(output: Path) -> None:
         )
         details = f"missing={missing}, added={added}, changed={changed}"
         raise ValueError(f"{output}: generated file checksum mismatch ({details})")
+
+    if manifest.get("schema_version", 0) >= 4:
+        expected = manifest.get("executable_files")
+        if not isinstance(expected, list) or not all(isinstance(path, str) for path in expected):
+            raise ValueError(f"{output}: manifest is missing executable files")
+        actual = executable_files(output, actual_hashes)
+        if expected != actual:
+            changed = sorted(set(expected) ^ set(actual))
+            raise ValueError(f"{output}: generated executable files mismatch (changed={changed})")
 
     entries = manifest.get("skills")
     if not isinstance(entries, list) or manifest.get("skill_count") != len(entries):
@@ -1352,15 +1366,17 @@ def build(
             encoding="utf-8",
         )
 
+        hashes = generated_file_hashes(temporary)
         manifest = {
-            "schema_version": 3,
+            "schema_version": 4,
             "generator": "scripts/build_skills.py",
             "source": UPSTREAM_REPOSITORY,
             "source_revision": revision,
             "skill_count": len(skills),
             "skills": manifest_skills,
             "codex_plugins": plugin_entries,
-            "files": generated_file_hashes(temporary),
+            "files": hashes,
+            "executable_files": executable_files(temporary, hashes),
         }
         (temporary / "manifest.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",

@@ -85,6 +85,34 @@ class InstallerSelectionTests(unittest.TestCase):
         self.assertEqual(result.stdout.count("would install docs-canvas "), 1)
 
 
+class InstallerExecutableTests(unittest.TestCase):
+    def test_mode_only_conflict_can_be_backed_up_and_repaired_on_both_hosts(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="poteto-installer-mode-") as project:
+            def install(*flags: str) -> str:
+                result = subprocess.run(
+                    ["bash", str(INSTALLER), "--scope", "project", "--project-dir",
+                     project, "--target", "both", "--skill", "statechart", *flags],
+                    check=True, capture_output=True, text=True, umask=0o077,
+                )
+                return result.stdout
+
+            install()
+            for host in (".claude", ".agents"):
+                launcher = Path(project) / host / "skills/statechart/scripts/statechart"
+                self.assertTrue(launcher.stat().st_mode & 0o100)
+                launcher.chmod(0o644)
+            self.assertEqual(install().count("skipped"), 2)
+            self.assertEqual(install("--force").count("installed"), 2)
+            for host in (".claude", ".agents"):
+                root = Path(project) / host
+                launcher = root / "skills/statechart/scripts/statechart"
+                self.assertTrue(launcher.stat().st_mode & 0o100)
+                backup, = (root / "skill-backups").glob("statechart.backup.*/scripts/statechart")
+                self.assertFalse(backup.stat().st_mode & 0o100)
+                launcher.chmod(0o700)
+            self.assertEqual(install().count("unchanged"), 2)
+
+
 class InstallerExperimentalTests(unittest.TestCase):
     def run_project_install(
         self, project: Path, *arguments: str
