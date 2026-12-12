@@ -291,8 +291,15 @@ The `ref/` directory is not included in this repository. If `ref/plugins` alread
 
 The manifest and its sidecar checksum protect the generated tree. A normal rebuild
 refuses modified, added, or missing generated files. Review and preserve local work;
-use `--force` only when intentionally replacing a recognized generated tree. Output
-activation uses a rollback-safe rename. CI rebuilds both host distributions from the
+use `--force` only when intentionally replacing a recognized generated tree.
+Keep the marketplace file outside the output tree and use a regular file path.
+The converter stages and checks both artifacts before publishing. If activation
+fails before the catalog is replaced, it restores the previous tree and leaves
+the catalog unchanged. An interrupt after replacement keeps the new pair.
+The two renames are separate. Avoid concurrent builds and verify both artifacts after a
+crash or failed rollback, preserving any backup before rebuilding.
+
+CI rebuilds both host distributions from the
 pinned upstream revision and compares them with the committed tree.
 
 ## License

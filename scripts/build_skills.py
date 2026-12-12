@@ -1242,14 +1242,28 @@ def assert_safe_output(output: Path, source: Path, force: bool) -> None:
         ) from error
 
 
-def activate_generated_output(temporary: Path, output: Path) -> None:
+def activate_generated_output(
+    temporary: Path, output: Path, catalog: tuple[Path, Path] | None = None
+) -> None:
     backup: Path | None = None
     try:
         if output.exists():
             backup = output.parent / f".{output.name}.backup.{uuid.uuid4().hex}"
             output.rename(backup)
         temporary.rename(output)
+        if catalog is not None:
+            staged, destination = catalog
+            # The old catalog stays live until this final atomic replacement.
+            staged.replace(destination)
     except BaseException:
+        # A signal can arrive after replace commits, before Python returns.
+        # The consumed staging path marks the pair as published.
+        if catalog is not None and not catalog[0].exists():
+            if backup is not None:
+                shutil.rmtree(backup)
+            raise
+        if not temporary.exists() and output.exists():
+            output.rename(temporary)
         if backup is not None and backup.exists() and not output.exists():
             backup.rename(output)
         raise
@@ -1271,6 +1285,12 @@ def build(
     output = output.resolve()
     if not source.is_dir():
         raise ValueError(f"source directory does not exist: {source}")
+    if marketplace_output is not None:
+        if marketplace_output.is_symlink():
+            raise ValueError(f"refusing symlink marketplace: {marketplace_output}")
+        marketplace_output = marketplace_output.resolve()
+        if marketplace_output.is_relative_to(output) or output.is_relative_to(marketplace_output):
+            raise ValueError("marketplace and output paths must not overlap")
     assert_safe_output(output, source, force)
     output.parent.mkdir(parents=True, exist_ok=True)
     skills = load_skills(source)
@@ -1349,9 +1369,17 @@ def build(
             sha256_file(temporary / "manifest.json") + "\n", encoding="utf-8"
         )
         verify_generated_output(temporary)
-        activate_generated_output(temporary, output)
-        if marketplace_output is not None:
-            codex_plugins.write_marketplace(marketplace_output, plugin_entries)
+        if marketplace_output is None:
+            activate_generated_output(temporary, output)
+        else:
+            marketplace_output.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=marketplace_output.parent) as directory:
+                staged = Path(directory) / "marketplace.json"
+                codex_plugins.write_marketplace(staged, plugin_entries)
+                recorded = json.loads(staged.read_text(encoding="utf-8"))
+                if recorded != codex_plugins.marketplace_document(plugin_entries):
+                    raise ValueError("invalid staged marketplace")
+                activate_generated_output(temporary, output, (staged, marketplace_output))
     finally:
         if temporary.exists():
             shutil.rmtree(temporary)

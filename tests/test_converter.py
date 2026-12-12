@@ -284,6 +284,105 @@ class OutputSafetyTests(ConverterFixture):
         self.assertEqual((self.output / "manifest.json").read_bytes(), original_manifest)
         build_skills.verify_generated_output(self.output)
 
+    def test_catalog_must_be_separate_from_output(self):
+        for catalog in (self.output, self.output / "catalog.json", self.root):
+            with self.subTest(catalog=catalog):
+                with self.assertRaisesRegex(ValueError, "overlap"):
+                    build_skills.build(self.source, self.output, marketplace_output=catalog)
+                self.assertFalse(self.output.exists())
+
+    def test_symlink_marketplace_is_rejected_before_publication(self):
+        catalog = self.root / "catalog.json"
+        catalog.symlink_to(self.output / "catalog.json")
+        with self.assertRaisesRegex(ValueError, "symlink marketplace"):
+            build_skills.build(self.source, self.output, marketplace_output=catalog)
+        self.assertFalse(self.output.exists())
+        self.assertTrue(catalog.is_symlink())
+
+    def test_publication_failures_preserve_pair_and_allow_retry(self):
+        plugins = build_skills.codex_plugins
+
+        def snapshot():
+            return {p: p.read_bytes() if p.is_file() else None for p in self.root.rglob("*")}
+
+        def fail_once(method, destination):
+            original = getattr(Path, method)
+            failed = False
+
+            def inject(path, target):
+                nonlocal failed
+                if not failed and target.resolve() == destination.resolve():
+                    failed = True
+                    raise OSError("injected")
+                return original(path, target)
+
+            return mock.patch.object(Path, method, inject)
+
+        for existing in (False, True):
+            if existing:
+                self.add_plugin("extra", "beta")
+            for step in ("tree-stage", "catalog-stage", "tree-activate", "catalog-activate"):
+                with self.subTest(existing=existing, step=step):
+                    output = self.root / step
+                    catalog = self.root / f"{step}.json"
+
+                    def publish():
+                        build_skills.build(self.source, output, marketplace_output=catalog)
+
+                    fault = {
+                        "tree-stage": mock.patch.object(
+                            build_skills, "write_skill", side_effect=OSError("injected")
+                        ),
+                        "catalog-stage": mock.patch.object(
+                            plugins, "write_marketplace", side_effect=OSError("injected")
+                        ),
+                        "tree-activate": fail_once("rename", output),
+                        "catalog-activate": fail_once("replace", catalog),
+                    }[step]
+                    before = snapshot()
+                    with fault, self.assertRaisesRegex(OSError, "injected"):
+                        publish()
+                    self.assertEqual(snapshot(), before)
+                    publish()
+                    build_skills.verify_generated_output(output)
+                    entries = json.loads((output / "manifest.json").read_text())["codex_plugins"]
+                    self.assertEqual(json.loads(catalog.read_text()), plugins.marketplace_document(entries))
+
+    def test_interrupt_after_catalog_replacement_keeps_committed_pair(self):
+        replace = Path.replace
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                output = self.root / f"generated-{existing}"
+                catalog = self.root / f"catalog-{existing}.json"
+                if existing:
+                    build_skills.build(self.source, output, marketplace_output=catalog)
+                    self.add_plugin("extra", "beta")
+
+                def interrupt_after_replace(path, target):
+                    result = replace(path, target)
+                    if target == catalog.resolve():
+                        raise KeyboardInterrupt
+                    return result
+
+                with mock.patch.object(Path, "replace", interrupt_after_replace):
+                    with self.assertRaises(KeyboardInterrupt):
+                        build_skills.build(self.source, output, marketplace_output=catalog)
+                build_skills.verify_generated_output(output)
+                entries = json.loads((output / "manifest.json").read_text())["codex_plugins"]
+                self.assertEqual(len(entries), 2 if existing else 1)
+                self.assertEqual(json.loads(catalog.read_text()),
+                                 build_skills.codex_plugins.marketplace_document(entries))
+                self.assertFalse(list(self.root.glob(f".{output.name}.*")))
+
+    def test_invalid_staged_marketplace_is_rejected(self):
+        catalog = self.root / "catalog.json"
+        with mock.patch.object(build_skills.codex_plugins, "write_marketplace",
+                               side_effect=lambda path, entries: path.write_text("{}")):
+            with self.assertRaisesRegex(ValueError, "marketplace"):
+                build_skills.build(self.source, self.output, marketplace_output=catalog)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(catalog.exists())
+
     def test_symlink_output_is_rejected(self) -> None:
         target = self.root / "target"
         target.mkdir()
