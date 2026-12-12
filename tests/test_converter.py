@@ -348,6 +348,32 @@ class OutputSafetyTests(ConverterFixture):
                     entries = json.loads((output / "manifest.json").read_text())["codex_plugins"]
                     self.assertEqual(json.loads(catalog.read_text()), plugins.marketplace_document(entries))
 
+    def test_interrupt_after_catalog_replacement_keeps_committed_pair(self):
+        replace = Path.replace
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                output = self.root / f"generated-{existing}"
+                catalog = self.root / f"catalog-{existing}.json"
+                if existing:
+                    build_skills.build(self.source, output, marketplace_output=catalog)
+                    self.add_plugin("extra", "beta")
+
+                def interrupt_after_replace(path, target):
+                    result = replace(path, target)
+                    if target == catalog.resolve():
+                        raise KeyboardInterrupt
+                    return result
+
+                with mock.patch.object(Path, "replace", interrupt_after_replace):
+                    with self.assertRaises(KeyboardInterrupt):
+                        build_skills.build(self.source, output, marketplace_output=catalog)
+                build_skills.verify_generated_output(output)
+                entries = json.loads((output / "manifest.json").read_text())["codex_plugins"]
+                self.assertEqual(len(entries), 2 if existing else 1)
+                self.assertEqual(json.loads(catalog.read_text()),
+                                 build_skills.codex_plugins.marketplace_document(entries))
+                self.assertFalse(list(self.root.glob(f".{output.name}.*")))
+
     def test_invalid_staged_marketplace_is_rejected(self):
         catalog = self.root / "catalog.json"
         with mock.patch.object(build_skills.codex_plugins, "write_marketplace",

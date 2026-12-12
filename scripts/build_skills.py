@@ -1256,6 +1256,12 @@ def activate_generated_output(
             # The old catalog stays live until this final atomic replacement.
             staged.replace(destination)
     except BaseException:
+        # A signal can arrive after replace commits, before Python returns.
+        # The consumed staging path marks the pair as published.
+        if catalog is not None and not catalog[0].exists():
+            if backup is not None:
+                shutil.rmtree(backup)
+            raise
         if not temporary.exists() and output.exists():
             output.rename(temporary)
         if backup is not None and backup.exists() and not output.exists():
