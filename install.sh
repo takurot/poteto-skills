@@ -10,6 +10,7 @@ SELECTOR_PROVIDED=0
 FORCE=0
 DRY_RUN=0
 LIST_ONLY=0
+PLAN=0
 TEMP_ROOT=""
 ROLLBACK_DESTINATION=""
 ROLLBACK_BACKUP=""
@@ -27,6 +28,7 @@ Options:
   --skill NAME                Install one skill; repeat to select more
   --force                     Replace conflicts after creating timestamped backups
   --dry-run                   Print operations without changing files
+  --plan                      Explain selected Skill requirements offline without writes
   --list                      List available skill names and exit
   -h, --help                  Show this help
 EOF
@@ -102,6 +104,10 @@ while [ "$#" -gt 0 ]; do
       DRY_RUN=1
       shift
       ;;
+    --plan)
+      PLAN=1
+      shift
+      ;;
     --list)
       LIST_ONLY=1
       shift
@@ -121,6 +127,11 @@ case "$SCOPE" in user|project) ;; *) die "invalid scope: $SCOPE" ;; esac
 [ -d "$SCRIPT_DIR/skills/claude-code/skills" ] || die "missing generated skills; run scripts/build_skills.py"
 [ -d "$SCRIPT_DIR/skills/codex" ] || die "missing generated skills; run scripts/build_skills.py"
 
+if [ "$PLAN" -eq 1 ]; then
+  [ "$SELECTOR_PROVIDED" -eq 1 ] || die "--plan requires --skill"
+  [ "$LIST_ONLY" -eq 0 ] || die "--plan cannot be combined with --list"
+fi
+
 if [ "$LIST_ONLY" -eq 1 ]; then
   find "$SCRIPT_DIR/skills/codex" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | LC_ALL=C sort
   exit 0
@@ -131,10 +142,25 @@ if [ "$SCOPE" = "project" ]; then
   PROJECT_DIR=$(CDPATH='' cd -- "$PROJECT_DIR" && pwd)
 fi
 
-if [ "$SELECTOR_PROVIDED" -eq 1 ]; then
+validate_selectors() {
+  local requested source_skill
   for requested in "${SELECTED[@]}"; do
-    [ -d "$SCRIPT_DIR/skills/codex/$requested" ] || die "unknown skill: $requested"
+    for source_skill in "$1"/*; do
+      if [ -d "$source_skill" ] && [ "${source_skill##*/}" = "$requested" ]; then
+        continue 2
+      fi
+    done
+    die "unknown skill: $requested"
   done
+}
+
+if [ "$SELECTOR_PROVIDED" -eq 1 ]; then
+  if [ "$TARGET" != "codex" ]; then
+    validate_selectors "$SCRIPT_DIR/skills/claude-code/skills"
+  fi
+  if [ "$TARGET" != "claude" ]; then
+    validate_selectors "$SCRIPT_DIR/skills/codex"
+  fi
 fi
 
 is_selected() {
@@ -196,12 +222,56 @@ identical_skill() {
   [ "$source_executables" = "$destination_executables" ]
 }
 
+plan_platform() {
+  local platform=$1 destination_root=$2 source_root=$3
+  local skill dependency name path status
+  # Reviewed markers and shared resources from dyl-mode/SKILL.md and
+  # dyl-mode/references/requirements.md. Never parse free-form instructions.
+  local dyl_requirements=(
+    pstack/setup-pstack pstack/poteto-mode pstack/bro pstack/unslop
+    cursor-team-kit/control-ui cursor-team-kit/control-cli
+    cursor-team-kit/verify-this cursor-team-kit/deslop
+    dyl-stack/principle-the-algorithm
+  )
+  printf 'Checking %s in %s (files only; tools and named agents unverified)\n' \
+    "$platform" "$destination_root"
+  for skill in "${SELECTED[@]}"; do
+    printf '%s %s selected\n' "$platform" "$skill"
+    if [ "$skill" != dyl-mode ]; then
+      printf '  requirements unknown (no reviewed metadata)\n'
+      continue
+    fi
+    printf '  dyl-mode requires pstack and cursor-team-kit; check shared siblings:\n'
+    for dependency in "${dyl_requirements[@]}"; do
+      name=${dependency#*/}
+      path="$destination_root/$name"
+      if is_selected "$name"; then
+        status=selected
+      elif [ -f "$path/SKILL.md" ]; then
+        status=present
+      elif path_exists "$path"; then
+        status="unknown (inspect existing installation)"
+      elif [ -f "$source_root/$name/SKILL.md" ]; then
+        status="missing (add --skill $name for this host)"
+      else
+        status="unknown (unavailable in this distribution)"
+      fi
+      printf '  %s %s %s\n' "$platform" "$dependency" "$status"
+    done
+    printf '  Verify playbooks, principle leaves and dyl-agent in the host before use.\n'
+  done
+}
+
 install_platform() {
   platform=$1
   destination_root=$(destination_for "$platform")
   source_root="$SCRIPT_DIR/skills/$platform"
   if [ "$platform" = "claude-code" ]; then
     source_root="$source_root/skills"
+  fi
+  if [ "$PLAN" -eq 1 ]; then
+    plan_platform "$platform" "$destination_root" "$source_root"
+    return
   fi
   timestamp=$(date '+%Y%m%d%H%M%S')
 
@@ -250,9 +320,9 @@ install_platform() {
       backup=$(backup_for "$platform" "$name" "$timestamp")
       ! path_exists "$backup" || die "backup already exists: $backup"
       mkdir -p "${backup%/*}"
-      mv "$destination" "$backup"
       ROLLBACK_DESTINATION=$destination
       ROLLBACK_BACKUP=$backup
+      mv "$destination" "$backup"
       printf 'backed up %s to %s\n' "$destination" "$backup"
     fi
     mv "$staged" "$destination"

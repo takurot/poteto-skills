@@ -41,6 +41,7 @@ class ProviderFixture:
         self.checks = []
         self.annotation_reads = []
         self.required = True
+        self.check_conclusion = None
         self.issue_body = "Change sample.txt to a released value."
         self.wrong_context = False
         self.merge_commits = {}
@@ -122,7 +123,8 @@ class ProviderFixture:
             return {"total_count": 1, "check_runs": [{
                 "id": 73, "name": "Fixture", "app": {"id": GITHUB_ACTIONS}, "head_sha": merge,
                 "output": {"title": "Release value check"},
-                "status": "completed", "conclusion": "failure" if value == "first" else "success",
+                "status": "in_progress" if self.check_conclusion == "pending" else "completed",
+                "conclusion": self.check_conclusion or ("failure" if value == "first" else "success"),
             }]}
         if path == "check-runs/73/annotations":
             self.annotation_reads.append(self.tip(self.pr["head"]))
@@ -353,6 +355,43 @@ jobs:
         with self.assertRaises(Blocked):
             self.broker.start(46, "local")
         self.assertEqual(self.state.read("enrollment")["status"], "suspended")
+
+    def _publish_failing_change(self):
+        task = self.broker.start(46, "pr")
+        self.stage_and_commit(task, after="first")
+        self.broker.dispatch(task, "verify", {})
+        self.broker.dispatch(task, "publish", {})
+        self.assertTrue(self.broker.dispatch(task, "ci_status", {})["repair_allowed"])
+        return task
+
+    def test_pass_on_same_head_blocks_further_edits(self):
+        task = self._publish_failing_change()
+        self.fixture.check_conclusion = "success"
+        self.assertEqual(self.broker.dispatch(task, "ci_status", {})["status"], "pass")
+        with self.assertRaises(Blocked):
+            self.stage_and_commit(task, before="first")
+
+    def test_pending_checks_block_repair_push_after_edit(self):
+        task = self._publish_failing_change()
+        self.stage_and_commit(task, before="first")
+        self.broker.dispatch(task, "verify", {})
+        self.fixture.check_conclusion = "pending"
+        with self.assertRaises(Blocked):
+            self.broker.dispatch(task, "publish", {})
+        self.assertEqual(len(self.fixture.pushes), 1)
+        self.assertEqual(self.broker.dispatch(task, "ci_status", {})["status"], "pending")
+        self.fixture.check_conclusion = "failure"
+        self.assertTrue(self.broker.dispatch(task, "ci_status", {})["repair_allowed"])
+        self.assertEqual(self.state.read(task)["repairs"], 1)
+        self.broker.dispatch(task, "publish", {})
+        self.assertEqual(len(self.fixture.pushes), 2)
+
+    def test_changed_base_requires_new_failure_observation_before_edit(self):
+        task = self._publish_failing_change()
+        self.write("independent.txt", "base advance\n")
+        self.advance("advance base without changing policy")
+        with self.assertRaises(Blocked):
+            self.stage_and_commit(task, before="first")
 
     def test_pull_request_drift_blocks_the_ci_repair_push(self):
         task = self.broker.start(46, "pr")

@@ -144,8 +144,13 @@ other output directory, pass `--marketplace <file>` to both commands.
 If the checksum policy reports local generated changes, inspect and preserve them.
 Use `--force` only when intentionally replacing that recognized generated tree.
 
-Review the manifest revision, Skill count, additions, removals, and every changed
-license before accepting the generated diff.
+Compare the previous and proposed snapshots with the
+[upgrade report](../README.md#review-a-refresh). For example, review a pstack
+version bump by checking Skill additions, removals, and invocation changes first.
+Review **Substantive** for changed playbooks, launchers, and non-pstack files.
+Use the paths in **Generated banner only** and **Pinned link only** to
+audit files whose only change is generated metadata. Review the manifest
+revision, Skill count, and every changed license before accepting the diff.
 
 ### 4.3 Installer changes
 
