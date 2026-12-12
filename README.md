@@ -79,7 +79,7 @@ Backups are kept outside active Skill discovery directories:
 - Claude Code: `~/.claude/skill-backups/` for user installs and `<project>/.claude/skill-backups/` for project installs. `CLAUDE_CONFIG_DIR` replaces `~/.claude` when set.
 - Codex: `~/.codex/skill-backups/` for user installs and `<project>/.agents/skill-backups/` for project installs. `CODEX_HOME` replaces `~/.codex` when set.
 
-Forced updates are staged on the destination filesystem. If activation fails after the existing Skill is backed up, the installer restores that original Skill automatically and removes its temporary staging directory.
+Forced updates are staged on the destination filesystem. If activation fails or the installer receives HUP, INT or TERM after backup and before activation, it restores the original Skill and removes staging. If another process has recreated the destination, the installer keeps the backup and reports its path.
 
 ## Codex plugins
 

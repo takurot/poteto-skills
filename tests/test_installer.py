@@ -302,6 +302,44 @@ exec /bin/mv "$@"
         )
         self.assert_no_staging_directories()
 
+    def test_term_after_backup_restores_original(self) -> None:
+        self.seed_original_skill()
+        bin_directory = self.create_fault_command(
+            "mv",
+            """/bin/mv "$@" || exit 42
+case "$2" in
+    */skill-backups/*) kill -TERM "$PPID" ;;
+esac""",
+        )
+        result = self.run_installer(
+            "--force", extra_env={"PATH": f"{bin_directory}:{os.environ['PATH']}"}
+        )
+
+        self.assertEqual(result.returncode, 143)
+        self.assertIn("restored", result.stderr)
+        self.assertEqual((self.destination / "SKILL.md").read_text(), "original installation\n")
+        self.assert_no_staging_directories()
+
+    def test_term_preserves_recreated_destination_and_backup(self) -> None:
+        self.seed_original_skill()
+        bin_directory = self.create_fault_command(
+            "mv",
+            """/bin/mv "$@" || exit 42
+mkdir "$1"
+echo concurrent > "$1/SKILL.md"
+kill -TERM "$PPID" """,
+        )
+        result = self.run_installer(
+            "--force", extra_env={"PATH": f"{bin_directory}:{os.environ['PATH']}"}
+        )
+
+        self.assertEqual(result.returncode, 143)
+        self.assertIn("preserved backup", result.stderr)
+        self.assertEqual((self.destination / "SKILL.md").read_text(), "concurrent\n")
+        backup, = (self.project / ".claude/skill-backups").glob("thermos.backup.*")
+        self.assertEqual((backup / "SKILL.md").read_text(), "original installation\n")
+        self.assert_no_staging_directories()
+
     def test_interruption_cleans_stage(self) -> None:
         bin_directory = self.create_fault_command(
             "cp", 'kill -TERM "$PPID"\nsleep 1\nexit 44'
