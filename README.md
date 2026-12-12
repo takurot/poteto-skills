@@ -208,6 +208,8 @@ python3 -EsB "$runtime" resume "$task_id"
 python3 -EsB "$runtime" revoke
 ```
 
+The enrolled `read_file` tool returns up to 60,000 Unicode code points. Start with a path and pass each `next_offset` as `offset` until `eof` is true.
+
 ### Claude Code
 
 From the repository root, build the versioned local package with Python 3.9 or

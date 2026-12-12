@@ -204,6 +204,8 @@ python3 -EsB "$runtime" resume "$task_id"
 python3 -EsB "$runtime" revoke
 ```
 
+登録済みタスクの `read_file` は最大60,000 Unicodeコードポイントを返します。最初はパスだけを指定し、`eof` が true になるまで `next_offset` を次の `offset` に指定します。
+
 ### Claude Code
 
 リポジトリのルートで Python 3.9 以降を使い、バージョン付きローカルパッケージを
