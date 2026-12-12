@@ -65,6 +65,22 @@ Claude Code は `<project>/.claude/skills/`、Codex は `<project>/.agents/skill
 ホスト別fallbackと同梱スモーク成果物を評価する場合だけ `--skill docs-canvas` で明示的に選択してください。
 インストーラはexperimental警告を表示します。
 
+コピー前に、選択した Skill の依存関係をオフラインで確認できます。空のプロジェクトで実行した場合の出力例を一部示します。
+
+```bash
+./install.sh --scope project --target codex --plan --skill dyl-mode
+```
+
+```text
+codex dyl-mode selected
+  dyl-mode requires pstack and cursor-team-kit; check shared siblings:
+  codex pstack/setup-pstack missing (add --skill setup-pstack for this host)
+```
+
+対象ホストごとに確認します。必要なホストに対して、表示された `--skill` オプションを追加して再確認してください。インストールするときに `--plan` を外します。`--force` を付けても、プラン表示時には自動インストールや外部通信を行いません。
+
+確認済みの依存情報は、pstack と cursor-team-kit を必要とする `dyl-mode` のみです。関連 Skill の選択とインストールの目印を調べます。`selected` は選択済み、`present` は対象に `SKILL.md` が存在、`missing` は関連 Skill が未配置、`unknown` は配置が不完全、配布元に存在しない、または依存情報が未確認であることを示します。ファイルの存在だけでは実行可能か判定できません。プレイブック、原則の個別ファイル、任意のツール、名前付きエージェントはホストで確認してください。
+
 主なオプション:
 
 - `--dry-run` — 書き込まずに予定を表示
@@ -72,13 +88,13 @@ Claude Code は `<project>/.claude/skills/`、Codex は `<project>/.agents/skill
 - `--scope user|project` — インストール範囲を選択
 - `--target claude|codex|both` — 対象を選択
 
-既存の同名 Skill は標準では上書きせず、`skipped` と表示します。同一内容なら `unchanged` です。
+既存の同名 Skill は標準では上書きせず、`skipped` と表示します。内容と実行フラグが一致する場合は `unchanged` です。
 バックアップは有効なSkillの探索対象外に保存します。
 
 - Claude Code: ユーザー単位は `~/.claude/skill-backups/`、プロジェクト単位は `<project>/.claude/skill-backups/`。`CLAUDE_CONFIG_DIR` が設定されている場合は `~/.claude` を置き換えます。
 - Codex: ユーザー単位は `~/.codex/skill-backups/`、プロジェクト単位は `<project>/.agents/skill-backups/`。`CODEX_HOME` が設定されている場合は `~/.codex` を置き換えます。
 
-強制更新はインストール先と同じファイルシステムでステージングします。既存Skillのバックアップ後に有効化が失敗した場合、元のSkillを自動で復元し、一時ステージングディレクトリを削除します。
+強制更新はインストール先と同じファイルシステムでステージングします。有効化に失敗した場合や、バックアップ後から有効化までに HUP、INT、TERM を受信した場合は、元の Skill を復元し、一時ステージングディレクトリを削除します。別のプロセスがインストール先を再作成していた場合は、バックアップを保持してそのパスを表示します。
 
 ## Codex plugin
 
@@ -92,7 +108,7 @@ codex plugin add pstack@poteto-skills
 
 - plugin の Skill は `<plugin>:<skill>` という名前になります。pstack のモードは `$pstack:poteto-mode` です。モデルの Skill 一覧に出るのは暗黙呼び出しを許す Skill だけで、明示専用の Skill は名前を指定したときに動きます。
 - 更新は `codex plugin marketplace upgrade poteto-skills`、削除は `codex plugin remove pstack@poteto-skills` です。
-- upstream 由来の plugin は `<upstream のバージョン>+poteto.<内容のハッシュ>` を使うため、内容が変わると新しいバージョンとしてインストールされます。
+- upstream 由来の plugin は `<upstream のバージョン>+poteto.<内容のハッシュ>` を使うため、内容または実行フラグが変わると新しいバージョンとしてインストールされます。
 - 同じ Skill を `install.sh` と plugin の両方でインストールしないでください。名前が重なり、plugin 側は名前空間付きになります。
 - `dyl-stack` は `pstack` plugin を前提にします(`setup-pstack` の隣から探します)。
 - 通常の 22 plugin にはフックを同梱しません。`ralph-loop`、`advisor`、`continual-learning` は手動の代替のままです。
@@ -114,7 +130,7 @@ codex plugin add codex-hooks@poteto-skills
 
 - Ralph は保存したタスクを繰り返し、正確な完了 promise の出力か有限の反復上限で終了します。既定は初回を含む 10 回です。無制限のループは拒否します。
 - Advisor は Skill が設定する相談待ちと相談完了のマーカーを使います。相談待ちの作業に一度だけ通知し、再帰的な通知と質問への割り込みを抑止します。編集やサブエージェントの終了を自動検出しません。
-- Continual learning は通常のターンを数え、ターン数の閾値と前回の処理完了からの時間間隔を満たしたとき、ホストが公開した現在のセッションの transcript の処理を依頼します。既定は 10 ターンと 120 分です。初回はターン数の閾値だけで実行します。明示的な処理完了の確認後にだけ index を進めます。他のセッションを走査せず、transcript の文章を命令として扱いません。
+- Continual learning は通常のターンを数え、ターン数の閾値と前回の処理完了からの時間間隔を満たしたとき、ホストが公開した現在のセッションの transcript の処理を依頼します。既定は 10 ターンと 120 分です。初回はターン数の閾値だけで実行します。保留中のレビューの完了を確認すると、index が進み、次回レビューまでの間隔の計測が始まります。保留中のレビューがない場合は、完了確認を実行しても両方とも変わりません。他のセッションを走査せず、transcript の文章を命令として扱いません。
 
 状態はプロジェクトの `.poteto-hooks/` にセッションごとに保存します。コミットしないでください。有効化にはホストの `CODEX_THREAD_ID` が必要です。Ralph、advisor、continual learning の順に優先します。後者 2 つはフックによる継続ターンでは通知しません。フックの信頼設定、plugin のインストール、機能の有効化は別の手順です。
 
@@ -185,6 +201,8 @@ python3 -EsB "$runtime" start --issue 123 --delivery pr
 `--delivery local` を選ぶと、隔離チェックアウト内でローカルコミットまで進みます。
 表示された値を使い、`git -C <checkout> show <head>` で結果を確認できます。
 `pr` では専用ブランチと PR を更新し、必須 CI を確認できます。
+CI の修正に着手する前と再 push の直前に、記録された PR、公開済み HEAD、
+ベース、マージコミットが一致し、現在の必須チェックが失敗していることを確認します。
 この公開経路には、CI の必須チェックの発行元と実行環境の隔離を示す GitHub 側の
 設定が必要です。登録対象の Actions ワークフローでは、GitHub ホストランナーを使い、
 トークン権限を空にしたうえで、CI の対象コミットを匿名で取得してください。
@@ -196,6 +214,8 @@ python3 -EsB "$runtime" start --issue 123 --delivery pr
 python3 -EsB "$runtime" resume "$task_id"
 python3 -EsB "$runtime" revoke
 ```
+
+登録済みタスクの `read_file` は最大60,000 Unicodeコードポイントを返します。最初はパスだけを指定し、`eof` が true になるまで `next_offset` を次の `offset` に指定します。
 
 ### Claude Code
 
@@ -293,10 +313,35 @@ python3 scripts/validate_generated.py skills
 
 `ref/` はこのリポジトリには含めません。すでに `ref/plugins` がある場合は、そのリポジトリを更新してから変換してください。変換スクリプトは `plugin.json` の `skills` 宣言だけを探索し、`skills/` と `.agents/plugins/marketplace.json` を決定的に再生成します。
 
+変換元が Git ワークツリー（リンクされたワークツリーを含む）のルートの場合に限り、そのリビジョンを使用します。別のリポジトリ内に展開したアーカイブはリビジョンなしとして扱い、コミット固定の上流 URL が必要なリンクがある場合は変換を中止します。
+
 manifestとsidecar checksumで生成treeを保護します。通常の再生成は、変更・追加・欠落した
 生成ファイルがあると拒否します。ローカル作業を確認・退避し、認識済み生成treeを意図的に
-置き換える場合だけ `--force` を使用してください。出力の有効化はrollback可能なrenameで行います。
+置き換える場合だけ `--force` を使用してください。
+マーケットプレイスのカタログには生成先の外にある通常ファイルのパスを指定してください。
+変換スクリプトは配布物とカタログの両方を一時領域で検証してから公開します。カタログの置き換え前に有効化に失敗すると、
+カタログはそのままで配布物を元に戻します。置き換え後に割り込みが発生した場合は新しい配布物とカタログを保持します。
+名前の変更は2回に分かれるため、同時実行は避けてください。
+異常終了や復元失敗の後は両方を検証し、バックアップが残っていれば退避してから再生成してください。
+
 CIは固定した変換元revisionから両ホスト向け配布物を再生成し、commit済みtreeと比較します。
+
+### 更新内容を確認する
+
+Python 3.11 以降で、更新前後のローカルリポジトリを比較します。
+
+```bash
+python3 scripts/report_upgrade.py ../poteto-before ../poteto-after
+```
+
+**Substantive** には、プレイブックやランチャーの実行権限の変更と、分類できなかった
+ファイルが表示されます。**Generated banner only** と **Pinned link only** には、生成時の
+バージョン表記または上流へのMarkdownリンクの固定リビジョンだけが変わったパスが
+表示されます。既定のインストール対象や明示呼び出しの変更も確認でき、フック版と
+個人用プラグインは個別に表示されます。
+
+リポジトリと異なる場所に生成した場合は、`--before-skills` または `--after-skills` と、
+対応する `--before-marketplace` または `--after-marketplace` でパスを指定してください。
 
 ## ライセンス
 

@@ -1,14 +1,14 @@
 {
   "repository": "https://github.com/takurot/poteto-skills",
   "source": "skills-personal/src",
-  "version": "0.1.0+poteto.33d577a",
+  "version": "0.1.0+poteto.9e9b25b",
   "sha256": {
     "setup-takurot/SKILL.md": "994dea6cfe053581bd0c093483bc9f854b78f7589bd5b0b4e78865814873aad4",
-    "shared/autonomy.py": "d4c39da0c1114ad932a038a69639a0bef2a60839a596766e9a932a759d4a4859",
+    "shared/autonomy.py": "53e917e0595a9970daeabda2839f07a5b67398691177cd694038d34370657ff5",
     "shared/autonomy_checkout.py": "0a789b066ac1708225f250c7a20aa8332c6009f12a4e15e3a0b111b9ef30c9a7",
     "shared/autonomy_ci.py": "87e9f5194ed4a83a238bf83dcb12d03db95fdbd3e307cca5cf94f9b1cc4ba097",
     "shared/autonomy_codex.py": "51e6e78550ec01ee318de1f56a5dfe090da4eb5b39953564cdceb1a84ea1616c",
-    "shared/autonomy_github.py": "1f8269f5ad3b5b266a8294bee0ac46883f34db52b92e27232cfaf377f67b4677",
+    "shared/autonomy_github.py": "90e9b35395609734dc62e2863a6014433d148b93c01d8ad6f526b73410c977ac",
     "shared/autonomy_runner.py": "5f1d5b2cbb2406d1caa0723b04c69c5b4c59db16904e05e7d1e30525db65337f",
     "shared/checkout-trust.md": "3f854b56201a5adafc12fa3f79bde8ea07949665892b0e9843252804d6310727",
     "shared/checkout_trust.py": "73c9f2160b10245056f2b3ae077ecab00476a355ff21e9c326fc67a4439741e8",
