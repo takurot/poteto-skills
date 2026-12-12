@@ -27,7 +27,11 @@ class GitHubError(RuntimeError):
     pass
 
 
-class RepositoryIdentityError(GitHubError):
+class IncompatiblePolicy(GitHubError):
+    """An observed repository setting conflicts with the enrolled policy."""
+
+
+class RepositoryIdentityError(IncompatiblePolicy):
     pass
 
 
@@ -290,6 +294,8 @@ class GitHub:
         repository = self._repository()
         if _object(repository.get("permissions")).get("admin") is not True:
             raise GitHubError("GitHub publication policy review is unavailable")
+        if repository.get("has_pages") is True:
+            raise IncompatiblePolicy("GitHub Pages is enabled")
         if repository.get("has_pages") is not False:
             raise GitHubError("GitHub Pages publication cannot be ruled out")
         rules = _array(self._get("rules/branches/main", per_page=100))
@@ -299,7 +305,7 @@ class GitHub:
         for entry in rules:
             rule = _object(entry)
             if rule.get("type") in {"required_workflows", "workflows", "merge_queue", "required_deployments"}:
-                raise GitHubError("branch policy has unsupported required CI context")
+                raise IncompatiblePolicy("branch policy has unsupported required CI context")
             if rule.get("type") == "required_status_checks":
                 values = _array(_object(rule.get("parameters")).get("required_status_checks"))
                 required.update(self._required(value, "integration_id") for value in values)
@@ -310,10 +316,10 @@ class GitHub:
                 checks = _object(checks)
                 listed = {self._required(value, "app_id") for value in _array(checks.get("checks"))}
                 if not set(_array(checks.get("contexts"))).issubset({check.context for check in listed}):
-                    raise GitHubError("branch policy has unpinned required checks")
+                    raise IncompatiblePolicy("branch policy has unpinned required checks")
                 required.update(listed)
         if not required:
-            raise GitHubError("provider does not define required CI checks")
+            raise IncompatiblePolicy("provider does not define required CI checks")
         self._check_actions()
         return PublicationPolicy(base, tuple(sorted(required, key=lambda check: check.context)))
 
@@ -321,21 +327,30 @@ class GitHub:
         check = _object(value)
         context = check.get("context")
         if not isinstance(context, str) or not context or check.get(app_field) != GITHUB_ACTIONS:
-            raise GitHubError("required check is not pinned to GitHub Actions")
+            raise IncompatiblePolicy("required check is not pinned to GitHub Actions")
         return RequiredCheck(context, GITHUB_ACTIONS)
 
     def _check_actions(self) -> None:
-        if _object(self._get("actions/permissions")).get("enabled") is not True:
+        enabled = _object(self._get("actions/permissions")).get("enabled")
+        if enabled is False:
+            raise IncompatiblePolicy("GitHub Actions is disabled")
+        if enabled is not True:
             raise GitHubError("GitHub Actions is unavailable")
         workflow = _object(self._get("actions/permissions/workflow"))
+        if ("default_workflow_permissions" not in workflow or "can_approve_pull_request_reviews" not in workflow):
+            raise GitHubError("GitHub Actions workflow permission evidence is incomplete")
         if (workflow.get("default_workflow_permissions") != "read"
                 or workflow.get("can_approve_pull_request_reviews") is not False):
-            raise GitHubError("GitHub Actions permissions exceed the enrolled baseline")
+            raise IncompatiblePolicy("GitHub Actions permissions exceed the enrolled baseline")
         for endpoint in ("actions/secrets", "actions/runners", "environments"):
             count = _object(self._get(endpoint, per_page=1)).get("total_count")
+            if type(count) is int and count > 0:
+                raise IncompatiblePolicy(f"GitHub Actions boundary is incompatible for {endpoint}")
             if type(count) is not int or count != 0:
                 raise GitHubError(f"GitHub Actions boundary is unavailable for {endpoint}")
         hooks = _array(self._get("hooks", per_page=100))
+        if any(_object(hook).get("active") is True for hook in hooks):
+            raise IncompatiblePolicy("active repository webhooks are unsupported")
         if len(hooks) >= 100 or any(_object(hook).get("active") is not False for hook in hooks):
             raise GitHubError("repository webhook boundary is unavailable")
 
