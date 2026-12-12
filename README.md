@@ -65,6 +65,22 @@ placeholder. To evaluate its host-specific fallback and bundled smoke artifact,
 select it explicitly with `--skill docs-canvas`; the installer prints an
 experimental warning.
 
+Preview a selection offline before copying. For example, in an empty project the following command prints these lines among others.
+
+```bash
+./install.sh --scope project --target codex --plan --skill dyl-mode
+```
+
+```text
+codex dyl-mode selected
+  dyl-mode requires pstack and cursor-team-kit; check shared siblings:
+  codex pstack/setup-pstack missing (add --skill setup-pstack for this host)
+```
+
+The plan checks each target separately. Add the suggested `--skill` options for that host and rerun the plan. Remove `--plan` only when ready to install. The plan never installs dependencies or contacts a service, even with `--force`.
+
+Only `dyl-mode` has reviewed metadata. It requires pstack and cursor-team-kit. The plan checks selected siblings and installation markers. `selected` means requested, `present` means the target has a `SKILL.md`, and `missing` means the sibling is absent. `unknown` indicates an incomplete path, unavailable source or unreviewed requirements. Check playbooks, principle leaves, optional tools and the named agent in the host. File presence alone cannot establish runtime readiness.
+
 Main options:
 
 - `--dry-run` — Show planned operations without writing files
@@ -72,14 +88,14 @@ Main options:
 - `--scope user|project` — Select the installation scope
 - `--target claude|codex|both` — Select the target host
 
-By default, an existing Skill with the same name is not overwritten and is reported as `skipped`. Identical installations are reported as `unchanged`.
+By default, an existing Skill with the same name is not overwritten and is reported as `skipped`. Installations with matching contents and executable flags are reported as `unchanged`.
 
 Backups are kept outside active Skill discovery directories:
 
 - Claude Code: `~/.claude/skill-backups/` for user installs and `<project>/.claude/skill-backups/` for project installs. `CLAUDE_CONFIG_DIR` replaces `~/.claude` when set.
 - Codex: `~/.codex/skill-backups/` for user installs and `<project>/.agents/skill-backups/` for project installs. `CODEX_HOME` replaces `~/.codex` when set.
 
-Forced updates are staged on the destination filesystem. If activation fails after the existing Skill is backed up, the installer restores that original Skill automatically and removes its temporary staging directory.
+Forced updates are staged on the destination filesystem. If activation fails or the installer receives HUP, INT or TERM after backup and before activation, it restores the original Skill and removes staging. If another process has recreated the destination, the installer keeps the backup and reports its path.
 
 ## Codex plugins
 
@@ -93,7 +109,7 @@ codex plugin add pstack@poteto-skills
 
 - Skills from a plugin are named `<plugin>:<skill>`, so pstack's mode is `$pstack:poteto-mode`. Only Skills that allow implicit invocation appear in the model's Skill list. The explicit-only ones run when you name them.
 - Upgrade with `codex plugin marketplace upgrade poteto-skills`. Remove with `codex plugin remove pstack@poteto-skills`.
-- Upstream plugins use `<upstream version>+poteto.<content hash>`, so content changes install as a new version.
+- Upstream plugins use `<upstream version>+poteto.<content hash>`, so changes to contents or executable flags install as a new version.
 - Do not install the same Skill with both `install.sh` and a plugin. The two copies share names and the plugin one is namespaced.
 - `dyl-stack` expects the `pstack` plugin, which it finds beside `setup-pstack`.
 - These 22 plugins have no hooks. `ralph-loop`, `advisor`, and `continual-learning` keep their manual fallbacks.
@@ -178,7 +194,8 @@ The `start` command authorizes one Issue and starts a native Codex session.
 Use `--delivery local` to keep the result in its isolated checkout and commit
 locally. To inspect the result, run `git -C <checkout> show <head>` using the
 printed values. A `pr` run can update its assigned branch and PR through
-required CI.
+required CI. A repair requires current failing checks for the recorded PR,
+published head, base, and merge commit both before editing and before pushing.
 It requires provider evidence for the required check sources and CI isolation.
 The enrolled Actions workflows must use hosted runners, an empty token
 permission set, and an anonymous checkout of the CI revision.
@@ -190,6 +207,8 @@ also revokes all tasks started under that enrollment.
 python3 -EsB "$runtime" resume "$task_id"
 python3 -EsB "$runtime" revoke
 ```
+
+The enrolled `read_file` tool returns up to 60,000 Unicode code points. Start with a path and pass each `next_offset` as `offset` until `eof` is true.
 
 ### Claude Code
 
@@ -288,11 +307,37 @@ python3 scripts/validate_generated.py skills
 
 The `ref/` directory is not included in this repository. If `ref/plugins` already exists, update that repository before converting. The builder discovers only the `skills` directories declared by `plugin.json` and deterministically regenerates `skills/` and `.agents/plugins/marketplace.json`.
 
+Only a Git worktree root (including a linked worktree) supplies the source revision. An exported directory inside another repository has no revision. Conversion stops if a link requires a pinned upstream URL.
+
 The manifest and its sidecar checksum protect the generated tree. A normal rebuild
 refuses modified, added, or missing generated files. Review and preserve local work;
-use `--force` only when intentionally replacing a recognized generated tree. Output
-activation uses a rollback-safe rename. CI rebuilds both host distributions from the
+use `--force` only when intentionally replacing a recognized generated tree.
+Keep the marketplace file outside the output tree and use a regular file path.
+The converter stages and checks both artifacts before publishing. If activation
+fails before the catalog is replaced, it restores the previous tree and leaves
+the catalog unchanged. An interrupt after replacement keeps the new pair.
+The two renames are separate. Avoid concurrent builds and verify both artifacts after a
+crash or failed rollback, preserving any backup before rebuilding.
+
+CI rebuilds both host distributions from the
 pinned upstream revision and compares them with the committed tree.
+
+### Review a refresh
+
+Compare two local repository snapshots with Python 3.11 or newer.
+
+```bash
+python3 scripts/report_upgrade.py ../poteto-before ../poteto-after
+```
+
+Review **Substantive** for changed playbooks, launcher permissions, and files the
+report cannot classify. **Generated banner only** and **Pinned link only** list
+paths where the change is limited to the generated version line or the pinned
+revision in an upstream Markdown link. The report also shows default install and
+explicit invocation changes, with separate entries for hook and personal variants.
+
+For a build outside the snapshot layout, pass `--before-skills` or `--after-skills`
+and the matching `--before-marketplace` or `--after-marketplace` path.
 
 ## License
 
