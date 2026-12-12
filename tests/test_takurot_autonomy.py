@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock
 
 SHARED = Path(__file__).resolve().parents[1] / "skills-personal/src/shared"
 sys.path.insert(0, str(SHARED))
@@ -46,6 +47,45 @@ class StateTests(unittest.TestCase):
             {tool["name"] for tool in autonomy.tools("pr")}
             - {tool["name"] for tool in autonomy.tools("local")},
         )
+
+
+class ReadFileTests(unittest.TestCase):
+    def setUp(self):
+        self.checkout = MagicMock()
+        self.broker = autonomy.Broker(MagicMock(), None, None)
+        self.broker._task = MagicMock(return_value=(
+            {"delivery": "local", "base": "approved"}, None, self.checkout, None, None))
+
+    def read(self, path="file.txt", **extra):
+        return self.broker.dispatch("id", "read_file", {"path": path, **extra})
+
+    def test_boundary_and_offset_schema(self):
+        schema = next(t["inputSchema"] for t in autonomy.tools("local") if t["name"] == "read_file")
+        self.assertEqual(schema["required"], ["path"])
+        self.assertEqual(schema["properties"]["offset"], {"type": "integer", "minimum": 0})
+        text = "a" * 60000
+        self.checkout.read.return_value = text
+        self.assertEqual(self.read(), {"text": text, "eof": True})
+        self.checkout.read.assert_called_once_with("file.txt", None)
+        self.assertEqual(self.read(offset=len(text)), {"text": "", "eof": True})
+
+    def test_unicode_pages_use_approved_workflow(self):
+        path = "docs/WORKFLOW.md"
+        text = "日本🌊" * 40001
+        self.checkout.read.return_value = text
+        pages = [self.read(path), self.read(path, offset=60000), self.read(path, offset=120000)]
+        self.assertEqual([p.get("next_offset") for p in pages], [60000, 120000, None])
+        self.assertEqual([p["eof"] for p in pages], [False, False, True])
+        self.assertEqual("".join(p["text"] for p in pages), text)
+        self.assertEqual([call.args for call in self.checkout.read.call_args_list], [(path, "approved")] * 3)
+
+    def test_reject_invalid_offsets(self):
+        self.checkout.read.return_value = "x"
+        for value in (-1, True, None, 0.0, "1", 2):
+            with self.subTest(value=value), self.assertRaises(autonomy.Blocked):
+                self.read(offset=value)
+        with self.assertRaises(autonomy.Blocked):
+            self.read(limit=1)
 
 
 if __name__ == "__main__":

@@ -270,7 +270,15 @@ class Broker:
             if name == "read_file":
                 path = args["path"]
                 commit = task["base"] if path == "docs/WORKFLOW.md" else None
-                return {"text": checkout.read(path, commit)[:60000]}
+                text = checkout.read(path, commit)
+                offset = args.get("offset", 0)
+                if offset > len(text):
+                    raise Blocked("offset exceeds file length")
+                end = offset + 60000
+                page = {"text": text[offset:end], "eof": end >= len(text)}
+                if not page["eof"]:
+                    page["next_offset"] = end
+                return page
             if name == "apply_patch":
                 if task["repairs"] > MAX_REPAIRS:
                     raise Blocked("CI repair limit reached")
@@ -416,7 +424,7 @@ class Broker:
 TOOL_FIELDS = {
     "context": ("Read the exact Issue, task status and revision", {}),
     "list_files": ("List files matching a path fragment, or use . to list from the root", {"query": 200}),
-    "read_file": ("Read an enrolled task file", {"path": 512}),
+    "read_file": ("Read up to 60000 characters. Pass next_offset as offset until eof.", {"path": 512}),
     "apply_patch": ("Stage a unified Git diff with a/ and b/ prefixes", {"patch": 400000}),
     "commit": ("Commit the staged change locally with a Conventional Commit subject", {"message": 160}),
     "verify": ("Run all fixed local checks in an offline isolated snapshot of the committed revision", {}),
@@ -430,11 +438,13 @@ def tools(delivery):
     for name, (description, fields) in TOOL_FIELDS.items():
         if delivery == "local" and name in ("publish", "ci_status"):
             continue
+        properties = {key: {"type": "string", "maxLength": limit} for key, limit in fields.items()}
+        if name == "read_file":
+            properties["offset"] = {"type": "integer", "minimum": 0}
         definitions.append({
             "name": name, "description": description,
             "inputSchema": {"type": "object", "additionalProperties": False,
-                            "properties": {key: {"type": "string", "maxLength": limit}
-                                           for key, limit in fields.items()},
+                            "properties": properties,
                             "required": list(fields)},
         })
     return definitions
@@ -444,6 +454,11 @@ def validate_tool(delivery, name, args):
     if name not in {tool["name"] for tool in tools(delivery)} or not isinstance(args, dict):
         raise Blocked("operation is outside the authorized delivery profile")
     fields = TOOL_FIELDS[name][1]
+    if name == "read_file" and "offset" in args:
+        args = args.copy()
+        offset = args.pop("offset")
+        if type(offset) is not int or offset < 0:
+            raise Blocked("offset must be a nonnegative integer")
     if args.keys() != fields.keys() or any(
             not isinstance(value, str) or not 0 < len(value) <= fields[key] or "\0" in value
             for key, value in args.items()):

@@ -1570,7 +1570,7 @@
     {
       "name": "takurot-stack",
       "variant": "personal",
-      "version": "0.1.0+poteto.3a4fb9f",
+      "version": "0.1.0+poteto.71de746",
       "category": "Developer Tools",
       "skills": [
         "setup-takurot",
@@ -4616,10 +4616,10 @@
     "codex-plugins/tailscale/skills/tailscale-setup/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex-plugins/tailscale/skills/tailscale-setup/SKILL.md": "455832cbf566b7c6aeff9bc6cf0b4af272b09b748071576899f837c3e63ca849",
     "codex-plugins/tailscale/skills/tailscale-setup/agents/openai.yaml": "516a7171aea06bd21fa4af67792ae3a5eecc947769c8426afcc3ff1141f200d5",
-    "codex-plugins/takurot-stack/.codex-plugin/plugin.json": "de2b4751dbe2cd058530a399ba1bf0062768a35ad12c70879ca0f4fac6562f68",
+    "codex-plugins/takurot-stack/.codex-plugin/plugin.json": "7baf4bd49242f2313341f7ef3707004e57a9a091b96f87ccd43a698dc4c7333a",
     "codex-plugins/takurot-stack/LICENSE": "ef5097ba1d3e7536145a2858e6e8dc3f54812f3eaa8032d3acfbeca19d0516b0",
-    "codex-plugins/takurot-stack/PROVENANCE.json": "f82b0e75824b5c861be0e405ab1b6f047a833f1f0452daa90c441e55ee81062f",
-    "codex-plugins/takurot-stack/runtime/autonomy.py": "434378b245df2b241a103212e74c6cfc4e8f330ff12bbe5851bdf3614566c33f",
+    "codex-plugins/takurot-stack/PROVENANCE.json": "77e56b9180f87086e3b90ae10451a6aa7fa250e21bf86b6d0c784647d9b3050b",
+    "codex-plugins/takurot-stack/runtime/autonomy.py": "6cdae544030389f12e70128d5921c67e000dd38291ae7e5756d503186d440b7d",
     "codex-plugins/takurot-stack/runtime/autonomy_checkout.py": "0a789b066ac1708225f250c7a20aa8332c6009f12a4e15e3a0b111b9ef30c9a7",
     "codex-plugins/takurot-stack/runtime/autonomy_ci.py": "b9ebb92dffa49e0c9f96dfab215373cf69395057dedb47f2c65acbe8ac5d8977",
     "codex-plugins/takurot-stack/runtime/autonomy_codex.py": "51e6e78550ec01ee318de1f56a5dfe090da4eb5b39953564cdceb1a84ea1616c",
