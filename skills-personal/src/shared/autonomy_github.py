@@ -346,7 +346,7 @@ class GitHub:
             return "blocked"
         _oid(base_tip)
         current = self._pull_request(pr.number, pr.branch, pr.base, pr.head, pr.issue)
-        if current.base_sha != base_tip or current.merge_sha is None:
+        if current != pr or current.base_sha != base_tip or current.merge_sha is None:
             return "pending"
         candidate = _object(self._get(f"git/commits/{current.merge_sha}"))
         parents = [_oid(_object(parent).get("sha")) for parent in _array(candidate.get("parents"))]

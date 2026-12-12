@@ -85,6 +85,34 @@ class InstallerSelectionTests(unittest.TestCase):
         self.assertEqual(result.stdout.count("would install docs-canvas "), 1)
 
 
+class InstallerExecutableTests(unittest.TestCase):
+    def test_mode_only_conflict_can_be_backed_up_and_repaired_on_both_hosts(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="poteto-installer-mode-") as project:
+            def install(*flags: str) -> str:
+                result = subprocess.run(
+                    ["bash", str(INSTALLER), "--scope", "project", "--project-dir",
+                     project, "--target", "both", "--skill", "statechart", *flags],
+                    check=True, capture_output=True, text=True, umask=0o077,
+                )
+                return result.stdout
+
+            install()
+            for host in (".claude", ".agents"):
+                launcher = Path(project) / host / "skills/statechart/scripts/statechart"
+                self.assertTrue(launcher.stat().st_mode & 0o100)
+                launcher.chmod(0o644)
+            self.assertEqual(install().count("skipped"), 2)
+            self.assertEqual(install("--force").count("installed"), 2)
+            for host in (".claude", ".agents"):
+                root = Path(project) / host
+                launcher = root / "skills/statechart/scripts/statechart"
+                self.assertTrue(launcher.stat().st_mode & 0o100)
+                backup, = (root / "skill-backups").glob("statechart.backup.*/scripts/statechart")
+                self.assertFalse(backup.stat().st_mode & 0o100)
+                launcher.chmod(0o700)
+            self.assertEqual(install().count("unchanged"), 2)
+
+
 class InstallerExperimentalTests(unittest.TestCase):
     def run_project_install(
         self, project: Path, *arguments: str
@@ -106,6 +134,23 @@ class InstallerExperimentalTests(unittest.TestCase):
             capture_output=True,
             text=True,
         )
+
+    def test_rejects_non_exact_selectors_before_install_or_plan(self) -> None:
+        for invalid in ("tdd/", "./tdd", "TDD"):
+            for names in ((invalid,), ("thermos", invalid), (invalid, "thermos")):
+                for options in ((), ("--dry-run",)):
+                    with self.subTest(names=names, options=options):
+                        directory = tempfile.TemporaryDirectory()
+                        self.addCleanup(directory.cleanup)
+                        project = Path(directory.name)
+                        args = [arg for name in names for arg in ("--skill", name)]
+                        result = self.run_project_install(
+                            project, "--target", "both", *args, *options
+                        )
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(f"unknown skill: {invalid}", result.stderr)
+                        self.assertEqual(result.stdout, "")
+                        self.assertEqual(list(project.iterdir()), [])
 
     def test_default_real_install_excludes_experimental_skill(self) -> None:
         with tempfile.TemporaryDirectory(
@@ -300,6 +345,44 @@ exec /bin/mv "$@"
             (self.destination / "SKILL.md").read_text(encoding="utf-8"),
             "original installation\n",
         )
+        self.assert_no_staging_directories()
+
+    def test_term_after_backup_restores_original(self) -> None:
+        self.seed_original_skill()
+        bin_directory = self.create_fault_command(
+            "mv",
+            """/bin/mv "$@" || exit 42
+case "$2" in
+    */skill-backups/*) kill -TERM "$PPID" ;;
+esac""",
+        )
+        result = self.run_installer(
+            "--force", extra_env={"PATH": f"{bin_directory}:{os.environ['PATH']}"}
+        )
+
+        self.assertEqual(result.returncode, 143)
+        self.assertIn("restored", result.stderr)
+        self.assertEqual((self.destination / "SKILL.md").read_text(), "original installation\n")
+        self.assert_no_staging_directories()
+
+    def test_term_preserves_recreated_destination_and_backup(self) -> None:
+        self.seed_original_skill()
+        bin_directory = self.create_fault_command(
+            "mv",
+            """/bin/mv "$@" || exit 42
+mkdir "$1"
+echo concurrent > "$1/SKILL.md"
+kill -TERM "$PPID" """,
+        )
+        result = self.run_installer(
+            "--force", extra_env={"PATH": f"{bin_directory}:{os.environ['PATH']}"}
+        )
+
+        self.assertEqual(result.returncode, 143)
+        self.assertIn("preserved backup", result.stderr)
+        self.assertEqual((self.destination / "SKILL.md").read_text(), "concurrent\n")
+        backup, = (self.project / ".claude/skill-backups").glob("thermos.backup.*")
+        self.assertEqual((backup / "SKILL.md").read_text(), "original installation\n")
         self.assert_no_staging_directories()
 
     def test_interruption_cleans_stage(self) -> None:

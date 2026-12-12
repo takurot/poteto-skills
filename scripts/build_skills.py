@@ -13,6 +13,7 @@ import tempfile
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from stat import S_IXUSR
 
 import yaml
 
@@ -1126,14 +1127,15 @@ def write_skill(
 def source_revision(source: Path) -> str | None:
     try:
         result = subprocess.run(
-            ["git", "-C", str(source), "rev-parse", "HEAD"],
+            ["git", "-C", str(source), "rev-parse", "--show-toplevel", "HEAD"],
             check=True,
             capture_output=True,
             text=True,
         )
     except (OSError, subprocess.CalledProcessError):
         return None
-    return result.stdout.strip()
+    root, revision = result.stdout.rstrip("\n").rsplit("\n", 1)
+    return revision if Path(root).resolve() == source.resolve() else None
 
 
 def sha256_file(path: Path) -> str:
@@ -1156,6 +1158,10 @@ def generated_file_hashes(output: Path) -> dict[str, str]:
             continue
         hashes[path.relative_to(output).as_posix()] = sha256_file(path)
     return hashes
+
+
+def executable_files(output: Path, paths: dict[str, str]) -> list[str]:
+    return sorted(path for path in paths if (output / path).stat().st_mode & S_IXUSR)
 
 
 def read_generated_manifest(output: Path) -> dict[str, object]:
@@ -1195,6 +1201,15 @@ def verify_generated_output(output: Path) -> None:
         )
         details = f"missing={missing}, added={added}, changed={changed}"
         raise ValueError(f"{output}: generated file checksum mismatch ({details})")
+
+    if manifest.get("schema_version", 0) >= 4:
+        expected = manifest.get("executable_files")
+        if not isinstance(expected, list) or not all(isinstance(path, str) for path in expected):
+            raise ValueError(f"{output}: manifest is missing executable files")
+        actual = executable_files(output, actual_hashes)
+        if expected != actual:
+            changed = sorted(set(expected) ^ set(actual))
+            raise ValueError(f"{output}: generated executable files mismatch (changed={changed})")
 
     entries = manifest.get("skills")
     if not isinstance(entries, list) or manifest.get("skill_count") != len(entries):
@@ -1242,14 +1257,28 @@ def assert_safe_output(output: Path, source: Path, force: bool) -> None:
         ) from error
 
 
-def activate_generated_output(temporary: Path, output: Path) -> None:
+def activate_generated_output(
+    temporary: Path, output: Path, catalog: tuple[Path, Path] | None = None
+) -> None:
     backup: Path | None = None
     try:
         if output.exists():
             backup = output.parent / f".{output.name}.backup.{uuid.uuid4().hex}"
             output.rename(backup)
         temporary.rename(output)
+        if catalog is not None:
+            staged, destination = catalog
+            # The old catalog stays live until this final atomic replacement.
+            staged.replace(destination)
     except BaseException:
+        # A signal can arrive after replace commits, before Python returns.
+        # The consumed staging path marks the pair as published.
+        if catalog is not None and not catalog[0].exists():
+            if backup is not None:
+                shutil.rmtree(backup)
+            raise
+        if not temporary.exists() and output.exists():
+            output.rename(temporary)
         if backup is not None and backup.exists() and not output.exists():
             backup.rename(output)
         raise
@@ -1271,6 +1300,12 @@ def build(
     output = output.resolve()
     if not source.is_dir():
         raise ValueError(f"source directory does not exist: {source}")
+    if marketplace_output is not None:
+        if marketplace_output.is_symlink():
+            raise ValueError(f"refusing symlink marketplace: {marketplace_output}")
+        marketplace_output = marketplace_output.resolve()
+        if marketplace_output.is_relative_to(output) or output.is_relative_to(marketplace_output):
+            raise ValueError("marketplace and output paths must not overlap")
     assert_safe_output(output, source, force)
     output.parent.mkdir(parents=True, exist_ok=True)
     skills = load_skills(source)
@@ -1331,15 +1366,17 @@ def build(
             encoding="utf-8",
         )
 
+        hashes = generated_file_hashes(temporary)
         manifest = {
-            "schema_version": 3,
+            "schema_version": 4,
             "generator": "scripts/build_skills.py",
             "source": UPSTREAM_REPOSITORY,
             "source_revision": revision,
             "skill_count": len(skills),
             "skills": manifest_skills,
             "codex_plugins": plugin_entries,
-            "files": generated_file_hashes(temporary),
+            "files": hashes,
+            "executable_files": executable_files(temporary, hashes),
         }
         (temporary / "manifest.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
@@ -1349,9 +1386,17 @@ def build(
             sha256_file(temporary / "manifest.json") + "\n", encoding="utf-8"
         )
         verify_generated_output(temporary)
-        activate_generated_output(temporary, output)
-        if marketplace_output is not None:
-            codex_plugins.write_marketplace(marketplace_output, plugin_entries)
+        if marketplace_output is None:
+            activate_generated_output(temporary, output)
+        else:
+            marketplace_output.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=marketplace_output.parent) as directory:
+                staged = Path(directory) / "marketplace.json"
+                codex_plugins.write_marketplace(staged, plugin_entries)
+                recorded = json.loads(staged.read_text(encoding="utf-8"))
+                if recorded != codex_plugins.marketplace_document(plugin_entries):
+                    raise ValueError("invalid staged marketplace")
+                activate_generated_output(temporary, output, (staged, marketplace_output))
     finally:
         if temporary.exists():
             shutil.rmtree(temporary)

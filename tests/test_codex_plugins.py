@@ -72,6 +72,44 @@ class PluginGenerationTests(ConverterFixture):
         self.assertNotEqual(versions[0], versions[2])
         self.assertTrue(all(v.startswith("1.0.0+poteto.") for v in versions))
 
+    def test_executable_mode_only_changes_plugin_version(self) -> None:
+        launcher = self.add_plugin("alpha", "one") / "run.sh"
+        launcher.write_text("#!/bin/sh\nexit 0\n")
+        launcher.chmod(0o644)
+        original = self.build()
+        launcher.chmod(0o744)
+        executable = self.build()
+        launcher.chmod(0o755)
+        other_permissions = self.build()
+        self.assertNotEqual(original["codex_plugins"], executable["codex_plugins"])
+        self.assertEqual(executable, other_permissions)
+
+    def test_generated_verification_detects_executable_mode_drift(self) -> None:
+        launcher = self.add_plugin("alpha", "one") / "run.sh"
+        launcher.write_text("#!/bin/sh\nexit 0\n")
+        launcher.chmod(0o755)
+        self.build()
+        installed = self.output / "codex" / "one" / "run.sh"
+        installed.chmod(0o700)
+        build_skills.verify_generated_output(self.output)
+        installed.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "executable.*run.sh"):
+            build_skills.verify_generated_output(self.output)
+
+    def test_legacy_manifest_can_be_regenerated_without_force(self) -> None:
+        launcher = self.add_plugin("alpha", "one") / "run.sh"
+        launcher.write_text("#!/bin/sh\nexit 0\n")
+        launcher.chmod(0o755)
+        legacy = self.build()
+        legacy["schema_version"] = 3
+        legacy.pop("executable_files", None)
+        manifest = self.output / "manifest.json"
+        manifest.write_text(json.dumps(legacy))
+        (self.output / "manifest.sha256").write_text(build_skills.sha256_file(manifest) + "\n")
+        build_skills.verify_generated_output(self.output)
+        migrated = self.build()
+        self.assertIn("codex/one/run.sh", migrated["executable_files"])
+
     def test_unknown_upstream_version_is_not_copied_into_the_plugin_version(self) -> None:
         self.add_plugin("alpha", "one")
         manifest = self.source / "alpha" / ".cursor-plugin" / "plugin.json"

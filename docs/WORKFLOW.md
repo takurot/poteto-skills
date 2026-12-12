@@ -144,8 +144,13 @@ other output directory, pass `--marketplace <file>` to both commands.
 If the checksum policy reports local generated changes, inspect and preserve them.
 Use `--force` only when intentionally replacing that recognized generated tree.
 
-Review the manifest revision, Skill count, additions, removals, and every changed
-license before accepting the generated diff.
+Compare the previous and proposed snapshots with the
+[upgrade report](../README.md#review-a-refresh). For example, review a pstack
+version bump by checking Skill additions, removals, and invocation changes first.
+Review **Substantive** for changed playbooks, launchers, and non-pstack files.
+Use the paths in **Generated banner only** and **Pinned link only** to
+audit files whose only change is generated metadata. Review the manifest
+revision, Skill count, and every changed license before accepting the diff.
 
 ### 4.3 Installer changes
 
@@ -302,7 +307,7 @@ For the Codex plugins, also verify:
 - the marketplace catalog matches `manifest.json` and every `source.path`
   exists inside the repository;
 - each ordinary plugin has both manifests, a `LICENSE`, and a version of the form
-  `<upstream version>+poteto.<hash>` that changes when its content changes;
+  `<upstream version>+poteto.<hash>` that changes with file content or Git executable flags;
 - a clean, isolated Codex home can add the marketplace and install every plugin
   (`CODEX_HOME=<temp dir> codex plugin marketplace add <repo>`, then
   `codex plugin add <name>@poteto-skills`), and `codex debug prompt-input`
@@ -350,7 +355,7 @@ python3 scripts/build_skills.py --source ref/plugins --output "$first_output/gen
   --marketplace "$first_output/marketplace.json"
 python3 scripts/build_skills.py --source ref/plugins --output "$second_output/generated" \
   --marketplace "$second_output/marketplace.json"
-diff -qr "$first_output/generated" "$second_output/generated"
+git -c core.fileMode=true diff --no-index --name-status -- "$first_output/generated" "$second_output/generated"
 diff -q "$first_output/marketplace.json" "$second_output/marketplace.json"
 ```
 
