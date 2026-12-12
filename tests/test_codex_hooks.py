@@ -17,21 +17,36 @@ class StopTests(unittest.TestCase):
         self.state = (
             self.project / ".poteto-hooks" / hashlib.sha256(b"session").hexdigest()
         )
+        self.now = None
 
     def tearDown(self):
         self.temp.cleanup()
 
+    def runtime_command(self, *args):
+        if self.now is None:
+            return [sys.executable, str(RUNTIME), *args]
+        return [
+            sys.executable,
+            "-c",
+            "import runpy, sys, time\n"
+            "now = float(sys.argv[1])\n"
+            "sys.argv = sys.argv[2:]\n"
+            "time.time = lambda: now\n"
+            "runpy.run_path(sys.argv[0], run_name='__main__')\n",
+            str(self.now),
+            str(RUNTIME),
+            *args,
+        ]
+
     def cli(self, *args):
         return subprocess.run(
-            [
-                sys.executable,
-                str(RUNTIME),
+            self.runtime_command(
                 "--project",
                 str(self.project),
                 "--session",
                 "session",
                 *args,
-            ],
+            ),
             capture_output=True,
             text=True,
         )
@@ -47,7 +62,7 @@ class StopTests(unittest.TestCase):
         )
         event.update(changes)
         result = subprocess.run(
-            [sys.executable, str(RUNTIME), "stop"],
+            self.runtime_command("stop"),
             input=json.dumps(event),
             capture_output=True,
             text=True,
@@ -223,6 +238,40 @@ class StopTests(unittest.TestCase):
             self.stop(turn_id="four", transcript_path=str(transcript))["decision"],
             "block",
         )
+
+    def test_learning_ack_without_pending_review_preserves_schedule_and_cursors(self):
+        transcript = self.project / "session.jsonl"
+        transcript.write_text("first\n")
+        event = {"transcript_path": str(transcript)}
+        path = self.state / "learning.json"
+        self.now = 10000
+        self.assertEqual(
+            self.cli("learning", "enable", "--turns", "1", "--minutes", "1").returncode,
+            0,
+        )
+        initial = path.read_bytes()
+        self.assertEqual(self.cli("learning", "ack").returncode, 0)
+        self.assertEqual(path.read_bytes(), initial)
+        self.assertEqual(self.stop(**event)["decision"], "block")
+
+        self.now = 10005
+        self.assertEqual(self.cli("learning", "ack").returncode, 0)
+        acknowledged = path.read_bytes()
+        state = json.loads(acknowledged)
+        self.assertEqual(state["updated"], self.now)
+        self.assertEqual(state["processed"], 1)
+        record = next(iter(state["transcripts"].values()))
+        self.assertIsNone(record["pending"])
+        self.assertEqual(record["processed"], record["observed"])
+
+        self.now = 10035
+        self.assertEqual(self.cli("learning", "ack").returncode, 0)
+        self.assertEqual(path.read_bytes(), acknowledged)
+        transcript.write_text("first\nsecond\n")
+        self.now = 10064
+        self.assertEqual(self.stop(turn_id="second", **event), {})
+        self.now = 10065
+        self.assertEqual(self.stop(turn_id="second", **event)["decision"], "block")
 
     def test_learning_ack_does_not_skip_appended_unreviewed_bytes(self):
         transcript = self.project / "session.jsonl"

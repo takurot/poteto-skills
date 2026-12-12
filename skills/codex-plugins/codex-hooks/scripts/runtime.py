@@ -284,6 +284,8 @@ def main():
             transcripts={},
         )
     elif state:
+        if state["pending"] <= state["processed"]:
+            return
         state.update(processed=state["pending"], updated=time.time())
         for record in state["transcripts"].values():
             if record["pending"] is not None:
