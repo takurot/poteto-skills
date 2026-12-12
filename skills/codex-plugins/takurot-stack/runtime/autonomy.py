@@ -272,10 +272,9 @@ class Broker:
                 commit = task["base"] if path == "docs/WORKFLOW.md" else None
                 return {"text": checkout.read(path, commit)[:60000]}
             if name == "apply_patch":
-                if task["repairs"] > MAX_REPAIRS:
-                    raise Blocked("CI repair limit reached")
-                if task["pr"] and task["failed_head"] != task["head"] and task["remote_head"] == task["head"]:
-                    raise Blocked("published task can be edited only after required CI fails")
+                if task["pr"]:
+                    policy = self._publication_policy(task, enrollment, checkout, tip)
+                    self._require_repair(task_id, task, task["remote_head"], tip, policy)
                 checkout.apply(args["patch"], publication=task["delivery"] == "pr", protected=PROTECTED)
                 task["verified"] = None
                 task["status"] = "pending"
@@ -322,13 +321,30 @@ class Broker:
         verify_ci_workflows(checkout, tip)
         return policy
 
+    def _repair_context(self, pr, tip):
+        if pr.base_sha != tip or not pr.merge_sha:
+            return None
+        return [pr.number, pr.head, tip, pr.merge_sha]
+
+    def _require_repair(self, task_id, task, head, tip, policy):
+        if task["repairs"] > MAX_REPAIRS:
+            raise Blocked("CI repair limit reached")
+        pr = self.provider.pull_request(branch=task["branch"], base=BASE, head=head,
+                                        issue=task["issue"])
+        context = self._repair_context(pr, tip) if pr and pr.number == task["pr"] else None
+        if (context is None or task.get("repair_context") != context
+                or self.provider.checks(pr=pr, base_tip=tip, policy=policy) != "fail"):
+            task["repair_context"] = None
+            self._save(task_id, task, "repair_evidence_invalidated")
+            raise Blocked("repair requires current failed CI evidence for the published PR")
+
     def _publish(self, task_id, task, enrollment, checkout, tip):
         from autonomy_checkout import PushUncertain
 
         head, branch = task["head"], task["branch"]
         if task["verified"] != head or checkout.candidate_tree() != checkout.tree(head):
             raise Blocked("the exact committed head must pass the local gates before publication")
-        self._publication_policy(task, enrollment, checkout, tip)
+        policy = self._publication_policy(task, enrollment, checkout, tip)
         remote = self.provider.task_tip(branch)
         if remote != task["remote_head"]:
             if remote != task["attempted"] or remote != head:
@@ -337,12 +353,7 @@ class Broker:
             self._save(task_id, task, "reconciled_push")
         if remote != head:
             if task["remote_head"]:
-                if task["failed_head"] != remote:
-                    raise Blocked("an update requires failed CI evidence on the previous remote head")
-                existing = self.provider.pull_request(branch=branch, base=BASE, head=remote,
-                                                      issue=task["issue"])
-                if existing is None or existing.number != task["pr"]:
-                    raise Blocked("the existing pull request changed before the repair push")
+                self._require_repair(task_id, task, remote, tip, policy)
             else:
                 existing = self.provider.pull_request(branch=branch, base=BASE, head=head,
                                                       issue=task["issue"])
@@ -380,36 +391,42 @@ class Broker:
         return {"status": task["status"], "url": pr.url, "head": head}
 
     def _ci(self, task_id, task, enrollment, checkout, tip):
-        if not task["pr"] or task["remote_head"] != task["head"]:
+        head = task["remote_head"]
+        if not task["pr"] or not head:
             raise Blocked("publish the inspected head before polling CI")
         task["status"] = "publication pending"
+        task["repair_context"] = None
         self._save(task_id, task, "poll_ci")
         policy = self._publication_policy(task, enrollment, checkout, tip)
         status = "pending"
         for index in range(self.poll_attempts):
             if index:
                 time.sleep(self.poll_seconds)
-                tip = self.provider.base_tip(BASE)
-                if tip != self.state.read("enrollment")["tip"]:
+                if self.provider.base_tip(BASE) != tip:
                     return {"status": "pending", "reason": "base changed during polling"}
-            pr = self.provider.pull_request(branch=task["branch"], base=BASE, head=task["head"],
+            pr = self.provider.pull_request(branch=task["branch"], base=BASE, head=head,
                                             issue=task["issue"])
             if pr is None or pr.number != task["pr"]:
                 raise Blocked("the recorded pull request changed")
             status = self.provider.checks(pr=pr, base_tip=tip, policy=policy)
             if status != "pending":
                 break
-        if status == "pass":
+        if status == "pass" and head == task["head"]:
             task["status"] = "workflow done"
             task["ci_base"] = tip
-        elif status == "fail" and task["failed_head"] != task["head"]:
-            task["failed_head"] = task["head"]
-            task["repairs"] += 1
-            task["status"] = "failed" if task["repairs"] > MAX_REPAIRS else "publication pending"
+        elif status == "fail":
+            task["repair_context"] = self._repair_context(pr, tip)
+            if task["repair_context"] is None:
+                status = "pending"
+            elif task["failed_head"] != head:
+                task["failed_head"] = head
+                task["repairs"] += 1
+            if task["repairs"] > MAX_REPAIRS:
+                task["status"] = "failed"
         self._save(task_id, task, "ci_" + status)
         allowed = status == "fail" and task["repairs"] <= MAX_REPAIRS
         details = self.provider.failure_details(pr=pr, base_tip=tip, policy=policy) if allowed else []
-        return {"status": status, "head": task["head"], "url": pr.url,
+        return {"status": status, "head": head, "url": pr.url,
                 "repair_allowed": allowed, "failure_details": details}
 
 

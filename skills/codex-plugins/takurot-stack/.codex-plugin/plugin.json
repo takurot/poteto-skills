@@ -4,7 +4,7 @@
   "author": {
     "name": "poteto-skills contributors"
   },
-  "version": "0.1.0+poteto.3a4fb9f",
+  "version": "0.1.0+poteto.d914621",
   "repository": "https://github.com/takurot/poteto-skills",
   "license": "MIT",
   "skills": "./skills/"

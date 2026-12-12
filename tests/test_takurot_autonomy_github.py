@@ -28,6 +28,7 @@ class GitHubFixture:
         self.base = BASE
         self.head = HEAD
         self.parents = [BASE, HEAD]
+        self.merge = MERGE
         self.runs = [{
             "id": 73, "name": CONTEXT, "head_sha": MERGE, "app": {"id": GITHUB_ACTIONS},
             "status": "completed", "conclusion": "success",
@@ -65,9 +66,9 @@ class GitHubFixture:
             return [] if self.hide_pull_requests else self.opened
         if suffix == "pulls/69":
             return self.opened[0]
-        if suffix == f"git/commits/{MERGE}":
-            return {"sha": MERGE, "parents": [{"sha": parent} for parent in self.parents]}
-        if suffix == f"commits/{MERGE}/check-runs":
+        if suffix == f"git/commits/{self.merge}":
+            return {"sha": self.merge, "parents": [{"sha": parent} for parent in self.parents]}
+        if suffix == f"commits/{self.merge}/check-runs":
             return {"total_count": len(self.runs), "check_runs": self.runs}
         if suffix == "check-runs/73/annotations":
             self.annotation_reads.append(params)
@@ -190,6 +191,14 @@ class GitHubDeliveryTest(unittest.TestCase):
         self.fixture.required.append({"context": "New requirement", "integration_id": GITHUB_ACTIONS})
         self.assertEqual(self.github.checks(pr=pr, base_tip=BASE, policy=policy), "pending")
         self.fixture.base = "c" * 40
+        self.assertEqual(self.github.checks(pr=pr, base_tip=BASE, policy=policy), "pending")
+
+    def test_required_ci_rejects_replaced_merge_commit_with_same_parents(self):
+        policy = self.github.publication_policy("main")
+        pr = self.github.ensure_pull_request(**self.target)
+        self.fixture.merge = "d" * 40
+        self.fixture.opened[0]["merge_commit_sha"] = self.fixture.merge
+        self.fixture.runs[0].update(head_sha=self.fixture.merge, conclusion="failure")
         self.assertEqual(self.github.checks(pr=pr, base_tip=BASE, policy=policy), "pending")
 
     def test_active_or_unverifiable_repository_webhooks_block_publication(self):
