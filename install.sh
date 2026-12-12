@@ -131,10 +131,25 @@ if [ "$SCOPE" = "project" ]; then
   PROJECT_DIR=$(CDPATH='' cd -- "$PROJECT_DIR" && pwd)
 fi
 
-if [ "$SELECTOR_PROVIDED" -eq 1 ]; then
+validate_selectors() {
+  local requested source_skill
   for requested in "${SELECTED[@]}"; do
-    [ -d "$SCRIPT_DIR/skills/codex/$requested" ] || die "unknown skill: $requested"
+    for source_skill in "$1"/*; do
+      if [ -d "$source_skill" ] && [ "${source_skill##*/}" = "$requested" ]; then
+        continue 2
+      fi
+    done
+    die "unknown skill: $requested"
   done
+}
+
+if [ "$SELECTOR_PROVIDED" -eq 1 ]; then
+  if [ "$TARGET" != "codex" ]; then
+    validate_selectors "$SCRIPT_DIR/skills/claude-code/skills"
+  fi
+  if [ "$TARGET" != "claude" ]; then
+    validate_selectors "$SCRIPT_DIR/skills/codex"
+  fi
 fi
 
 is_selected() {

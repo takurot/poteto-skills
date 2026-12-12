@@ -107,6 +107,23 @@ class InstallerExperimentalTests(unittest.TestCase):
             text=True,
         )
 
+    def test_rejects_non_exact_selectors_before_install_or_plan(self) -> None:
+        for invalid in ("tdd/", "./tdd", "TDD"):
+            for names in ((invalid,), ("thermos", invalid), (invalid, "thermos")):
+                for options in ((), ("--dry-run",)):
+                    with self.subTest(names=names, options=options):
+                        directory = tempfile.TemporaryDirectory()
+                        self.addCleanup(directory.cleanup)
+                        project = Path(directory.name)
+                        args = [arg for name in names for arg in ("--skill", name)]
+                        result = self.run_project_install(
+                            project, "--target", "both", *args, *options
+                        )
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(f"unknown skill: {invalid}", result.stderr)
+                        self.assertEqual(result.stdout, "")
+                        self.assertEqual(list(project.iterdir()), [])
+
     def test_default_real_install_excludes_experimental_skill(self) -> None:
         with tempfile.TemporaryDirectory(
             prefix="poteto-default-install-test-"
