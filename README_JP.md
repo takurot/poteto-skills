@@ -186,6 +186,17 @@ python3 -EsB "$runtime" enroll --repository-id "$repository_id" --base "$base" -
 python3 -EsB "$runtime" start --issue 123 --delivery pr
 ```
 
+登録後、セッション開始前に任意で `python3 -EsB "$runtime" preflight` を実行できます。
+認証済みの GitHub 読み取りと一時チェックアウトで、main の対象コミット、
+ワークフロー、必須チェックを確認します。現在の Validate ワークフローは式と
+トークン権限を使うため、登録済みの PR 公開条件を満たしません。
+ローカル作業には明示的に `--delivery local` を指定します。
+
+`eligible`（終了コード 0）は権限を付与せず、公開時に再検証します。
+`incompatible` はポリシーの不一致、`unknown` は情報不足、読み取り権限不足、
+確認中の変更などを示します（ともに終了コード 1）。タスク作成やゲート実行は行わず、
+登録状態と GitHub を変更しません。`status` は引き続きオフラインで動作します。
+
 `start` は指定した Issue の作業を許可し、ネイティブ Codex セッションを起動します。
 `--delivery local` を選ぶと、隔離チェックアウト内でローカルコミットまで進みます。
 表示された値を使い、`git -C <checkout> show <head>` で結果を確認できます。

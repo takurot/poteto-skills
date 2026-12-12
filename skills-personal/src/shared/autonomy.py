@@ -198,6 +198,50 @@ class Broker:
             self.state.write("enrollment", enrollment)
         return tip
 
+    def preflight(self) -> dict:
+        """Observe PR eligibility without advancing or suspending enrollment."""
+        from autonomy_checkout import CheckoutError
+        from autonomy_ci import MissingPrerequisite, UnsafeCI, verify_ci_workflows
+        from autonomy_github import GitHubError, IncompatiblePolicy
+
+        tip = None
+        stage = "enrollment"
+        try:
+            enrollment = self.state.read("enrollment")
+            if not enrollment or enrollment.get("status") != "active":
+                return {"status": "unknown", "reason": "active enrollment is required"}
+            stage = "authenticated repository identity and base"
+            if self.provider.repository_id() != enrollment["repository_id"]:
+                raise IncompatiblePolicy("authenticated repository identity changed")
+            tip = self.provider.base_tip(BASE)
+            stage = "base checkout and ancestry"
+            with tempfile.TemporaryDirectory(dir=self.state.root) as temp:
+                checkout = self.checkout(Path(temp) / "checkout")
+                checkout.initialize()
+                checkout.fetch_base(tip)
+                if enrollment["tip"] != tip and not checkout.is_ancestor(enrollment["tip"], tip):
+                    raise IncompatiblePolicy("main no longer descends from the enrolled tip")
+                if checkout.workflow_blob(tip) != enrollment["workflow"]:
+                    raise IncompatiblePolicy("approved workflow blob changed")
+                if ci_source(checkout, tip) != enrollment["ci_source"]:
+                    raise IncompatiblePolicy("reviewed CI source changed")
+                verify_ci_workflows(checkout, tip)
+            stage = "GitHub publication policy and required checks"
+            self.provider.publication_policy(BASE)
+            stage = "final base and enrollment"
+            if self.provider.base_tip(BASE) != tip or self.state.read("enrollment") != enrollment:
+                return {"status": "unknown", "base": tip, "reason": "base or enrollment changed"}
+            return {"status": "eligible", "base": tip}
+        except IncompatiblePolicy as error:
+            return {"status": "incompatible", "base": tip, "reason": str(error)}
+        except MissingPrerequisite as error:
+            return {"status": "unknown", "base": tip, "reason": str(error)}
+        except UnsafeCI as error:
+            # Omit repository-controlled workflow paths from diagnostics.
+            return {"status": "incompatible", "base": tip, "reason": str(error).split(": ")[-1]}
+        except (GitHubError, CheckoutError, Blocked, OSError, KeyError):
+            return {"status": "unknown", "base": tip, "reason": f"could not verify {stage}"}
+
     def start(self, issue_number: int, delivery: str) -> str:
         if type(issue_number) is not int or issue_number < 1 or delivery not in ("local", "pr"):
             raise Blocked("a positive Issue number and local or pr delivery are required")
@@ -492,6 +536,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subcommands = parser.add_subparsers(dest="action", required=True)
     subcommands.add_parser("status")
+    subcommands.add_parser("preflight", help="check enrolled PR delivery using authenticated reads")
     enroll = subcommands.add_parser("enroll")
     enroll.add_argument("--repository-id", type=int, required=True)
     enroll.add_argument("--base", required=True)
@@ -520,8 +565,18 @@ def main():
             Broker(state, None, runner).revoke()
             print("revoked")
             return
-        provider = GitHub(REPOSITORY)
+        try:
+            provider = GitHub(REPOSITORY)
+        except GitHubError:
+            if args.action != "preflight":
+                raise
+            print(json.dumps({"status": "unknown", "reason": "GitHub authentication unavailable"}))
+            parser.exit(1)
         broker = Broker(state, provider, runner, checkout=lambda path: Checkout(path, token=provider.git_token()))
+        if args.action == "preflight":
+            result = broker.preflight()
+            print(json.dumps(result))
+            parser.exit(0 if result["status"] == "eligible" else 1)
         if args.action == "enroll":
             broker.enroll(args.repository_id, args.base, args.workflow_blob)
             print("enrolled")

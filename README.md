@@ -190,6 +190,18 @@ python3 -EsB "$runtime" enroll --repository-id "$repository_id" --base "$base" -
 python3 -EsB "$runtime" start --issue 123 --delivery pr
 ```
 
+After enrollment, optionally run `python3 -EsB "$runtime" preflight` before
+starting a session. This uses authenticated GitHub reads and a temporary
+checkout to check the exact main revision, workflow and required checks.
+The current Validate workflow uses expressions and token permissions that
+block enrolled PR delivery. Choose `--delivery local` explicitly for local work.
+
+`eligible` (exit 0) grants no authority. Publication repeats the checks.
+`incompatible` identifies a policy conflict and `unknown` indicates missing
+evidence, insufficient access or drift (both exit 1). The check creates no
+task, runs no gates and leaves enrollment and GitHub unchanged. `status`
+remains offline.
+
 The `start` command authorizes one Issue and starts a native Codex session.
 Use `--delivery local` to keep the result in its isolated checkout and commit
 locally. To inspect the result, run `git -C <checkout> show <head>` using the

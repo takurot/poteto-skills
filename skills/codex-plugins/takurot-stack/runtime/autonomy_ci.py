@@ -3,7 +3,10 @@
 from pathlib import PurePosixPath
 import unicodedata
 
-import yaml
+try:
+    import yaml
+except ImportError:
+    yaml = None
 
 
 BOOTSTRAP = """\
@@ -19,7 +22,11 @@ class UnsafeCI(RuntimeError):
     """Committed workflow behavior could not be verified for autonomous publication."""
 
 
-class WorkflowLoader(yaml.BaseLoader):
+class MissingPrerequisite(UnsafeCI):
+    """A host dependency required to evaluate the workflow is unavailable."""
+
+
+class WorkflowLoader(yaml.BaseLoader if yaml is not None else object):
     def construct_scalar(self, node):
         value = super().construct_scalar(node)
         if "${{" in value:
@@ -87,8 +94,8 @@ def _workflow(content):
 
 
 def verify_ci_workflows(checkout, commit: str) -> None:
-    if yaml.__version__ != "6.0.3":
-        raise UnsafeCI("the enrolled host requires PyYAML 6.0.3")
+    if getattr(yaml, "__version__", None) != "6.0.3":
+        raise MissingPrerequisite("the enrolled host requires PyYAML 6.0.3")
     events = set()
     for path in sorted(checkout.files(commit)):
         parts = PurePosixPath(path).parts
