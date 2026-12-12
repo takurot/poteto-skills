@@ -78,7 +78,7 @@ Claude Code は `<project>/.claude/skills/`、Codex は `<project>/.agents/skill
 - Claude Code: ユーザー単位は `~/.claude/skill-backups/`、プロジェクト単位は `<project>/.claude/skill-backups/`。`CLAUDE_CONFIG_DIR` が設定されている場合は `~/.claude` を置き換えます。
 - Codex: ユーザー単位は `~/.codex/skill-backups/`、プロジェクト単位は `<project>/.agents/skill-backups/`。`CODEX_HOME` が設定されている場合は `~/.codex` を置き換えます。
 
-強制更新はインストール先と同じファイルシステムでステージングします。既存Skillのバックアップ後に有効化が失敗した場合、元のSkillを自動で復元し、一時ステージングディレクトリを削除します。
+強制更新はインストール先と同じファイルシステムでステージングします。有効化に失敗した場合や、バックアップ後から有効化までに HUP、INT、TERM を受信した場合は、元の Skill を復元し、一時ステージングディレクトリを削除します。別のプロセスがインストール先を再作成していた場合は、バックアップを保持してそのパスを表示します。
 
 ## Codex plugin
 

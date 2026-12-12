@@ -235,9 +235,9 @@ install_platform() {
       backup=$(backup_for "$platform" "$name" "$timestamp")
       ! path_exists "$backup" || die "backup already exists: $backup"
       mkdir -p "${backup%/*}"
-      mv "$destination" "$backup"
       ROLLBACK_DESTINATION=$destination
       ROLLBACK_BACKUP=$backup
+      mv "$destination" "$backup"
       printf 'backed up %s to %s\n' "$destination" "$backup"
     fi
     mv "$staged" "$destination"
