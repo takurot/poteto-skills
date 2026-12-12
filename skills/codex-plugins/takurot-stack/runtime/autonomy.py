@@ -201,7 +201,7 @@ class Broker:
     def preflight(self) -> dict:
         """Observe PR eligibility without advancing or suspending enrollment."""
         from autonomy_checkout import CheckoutError
-        from autonomy_ci import UnsafeCI, verify_ci_workflows
+        from autonomy_ci import MissingPrerequisite, UnsafeCI, verify_ci_workflows
         from autonomy_github import GitHubError, IncompatiblePolicy
 
         tip = None
@@ -234,6 +234,8 @@ class Broker:
             return {"status": "eligible", "base": tip}
         except IncompatiblePolicy as error:
             return {"status": "incompatible", "base": tip, "reason": str(error)}
+        except MissingPrerequisite as error:
+            return {"status": "unknown", "base": tip, "reason": str(error)}
         except UnsafeCI as error:
             # Omit repository-controlled workflow paths from diagnostics.
             return {"status": "incompatible", "base": tip, "reason": str(error).split(": ")[-1]}

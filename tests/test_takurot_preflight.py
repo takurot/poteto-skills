@@ -93,3 +93,15 @@ class PreflightTests(unittest.TestCase):
                 self.assertEqual(json.loads(out.getvalue())["status"], "unknown")
                 self.assertNotIn("secret", out.getvalue())
         self.assertFalse(self.root.exists())
+
+    def test_wrong_yaml_version_is_unknown(self):
+        from unittest.mock import patch
+        import autonomy_ci
+        with patch.object(autonomy_ci.yaml, "__version__", "6.0.2"):
+            self.assertIn("PyYAML 6.0.3", self.check("unknown")["reason"])
+
+    def test_missing_yaml_is_unknown(self):
+        from unittest.mock import patch
+        with patch.dict(sys.modules, {"yaml": None}):
+            sys.modules.pop("autonomy_ci", None)
+            self.assertIn("PyYAML 6.0.3", self.check("unknown")["reason"])
