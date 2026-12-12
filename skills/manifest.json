@@ -1,5 +1,5 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "generator": "scripts/build_skills.py",
   "source": "https://github.com/cursor/plugins",
   "source_revision": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
@@ -1436,7 +1436,7 @@
     },
     {
       "name": "pstack",
-      "version": "0.15.51+poteto.a702ea1",
+      "version": "0.15.51+poteto.6d13965",
       "category": "Developer Tools",
       "skills": [
         "architect",
@@ -3807,9 +3807,9 @@
     "codex-plugins/origin-apps/skills/port-github-app-to-origin/SKILL.md": "866e60690cd2d005eaf95dbd1e51b039c46fee06d7f6850f0b8df18bb30d07ae",
     "codex-plugins/origin-apps/skills/port-github-app-to-origin/agents/openai.yaml": "60e325c7e301c1e0729570d123d9d575ce8b17859e4b36b8e932beedb10b4828",
     "codex-plugins/origin-apps/skills/port-github-app-to-origin/references/brief.md": "26e4e31ee476644cfb54ea84577bc7dc60f49a78c98c044278293914fe167734",
-    "codex-plugins/pstack/.codex-plugin/plugin.json": "d2b6f065bedebaca5618030449ae0b9e0796db1637da83783ac335abf38a0871",
+    "codex-plugins/pstack/.codex-plugin/plugin.json": "2f6c89f5fe0bbc6b36497724fdc9cdda9ce57e18cc48f2d2e933e15fdaa141bd",
     "codex-plugins/pstack/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
-    "codex-plugins/pstack/plugin.json": "db2d3cc47c1e023465288784334b3d117a598c7f085c1191633bb3b86d8e5fc9",
+    "codex-plugins/pstack/plugin.json": "2b14bacfc1e60d3c51b4bca833de7311474bcda0dcff776238474b63185ed83d",
     "codex-plugins/pstack/skills/architect/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
     "codex-plugins/pstack/skills/architect/SKILL.md": "09825e7f7f6325ba341423b72c4dd1d928f7cecf74dc19782677f20f3f039d42",
     "codex-plugins/pstack/skills/architect/agents/openai.yaml": "b9c34394dc5069fbc4a9fdf3dd2c3cd51decbc8bf8a5e462bd15d51aa68524a9",
@@ -4668,5 +4668,22 @@
     "codex-plugins/x-money/skills/x-money-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex-plugins/x-money/skills/x-money-guide/SKILL.md": "efc404b2e97370aeadfed16deec6d2ce964d12c4da79e3e7b16681b97fcfaeb6",
     "codex-plugins/x-money/skills/x-money-guide/agents/openai.yaml": "858f6f27da743bcf58a5ef0aca63bbe92b6655f68db39c7166e22cb7d301c5bc"
-  }
+  },
+  "executable_files": [
+    "claude-code/skills/poteto-mode/scripts/watch-pr/watch-pr",
+    "claude-code/skills/poteto-mode/scripts/worktree-audit.sh",
+    "claude-code/skills/show-me-your-work/scripts/log.sh",
+    "claude-code/skills/statechart/scripts/statechart",
+    "claude-code/skills/statechart/scripts/test/java.ts",
+    "codex-plugins/pstack/skills/poteto-mode/scripts/watch-pr/watch-pr",
+    "codex-plugins/pstack/skills/poteto-mode/scripts/worktree-audit.sh",
+    "codex-plugins/pstack/skills/show-me-your-work/scripts/log.sh",
+    "codex-plugins/pstack/skills/statechart/scripts/statechart",
+    "codex-plugins/pstack/skills/statechart/scripts/test/java.ts",
+    "codex/poteto-mode/scripts/watch-pr/watch-pr",
+    "codex/poteto-mode/scripts/worktree-audit.sh",
+    "codex/show-me-your-work/scripts/log.sh",
+    "codex/statechart/scripts/statechart",
+    "codex/statechart/scripts/test/java.ts"
+  ]
 }

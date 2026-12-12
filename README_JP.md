@@ -72,7 +72,7 @@ Claude Code は `<project>/.claude/skills/`、Codex は `<project>/.agents/skill
 - `--scope user|project` — インストール範囲を選択
 - `--target claude|codex|both` — 対象を選択
 
-既存の同名 Skill は標準では上書きせず、`skipped` と表示します。同一内容なら `unchanged` です。
+既存の同名 Skill は標準では上書きせず、`skipped` と表示します。内容と実行フラグが一致する場合は `unchanged` です。
 バックアップは有効なSkillの探索対象外に保存します。
 
 - Claude Code: ユーザー単位は `~/.claude/skill-backups/`、プロジェクト単位は `<project>/.claude/skill-backups/`。`CLAUDE_CONFIG_DIR` が設定されている場合は `~/.claude` を置き換えます。
@@ -92,7 +92,7 @@ codex plugin add pstack@poteto-skills
 
 - plugin の Skill は `<plugin>:<skill>` という名前になります。pstack のモードは `$pstack:poteto-mode` です。モデルの Skill 一覧に出るのは暗黙呼び出しを許す Skill だけで、明示専用の Skill は名前を指定したときに動きます。
 - 更新は `codex plugin marketplace upgrade poteto-skills`、削除は `codex plugin remove pstack@poteto-skills` です。
-- upstream 由来の plugin は `<upstream のバージョン>+poteto.<内容のハッシュ>` を使うため、内容が変わると新しいバージョンとしてインストールされます。
+- upstream 由来の plugin は `<upstream のバージョン>+poteto.<内容のハッシュ>` を使うため、内容または実行フラグが変わると新しいバージョンとしてインストールされます。
 - 同じ Skill を `install.sh` と plugin の両方でインストールしないでください。名前が重なり、plugin 側は名前空間付きになります。
 - `dyl-stack` は `pstack` plugin を前提にします(`setup-pstack` の隣から探します)。
 - 通常の 22 plugin にはフックを同梱しません。`ralph-loop`、`advisor`、`continual-learning` は手動の代替のままです。
