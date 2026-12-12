@@ -297,6 +297,23 @@ manifestとsidecar checksumで生成treeを保護します。通常の再生成�
 
 CIは固定した変換元revisionから両ホスト向け配布物を再生成し、commit済みtreeと比較します。
 
+### 更新内容を確認する
+
+Python 3.11 以降で、更新前後のローカルリポジトリを比較します。
+
+```bash
+python3 scripts/report_upgrade.py ../poteto-before ../poteto-after
+```
+
+**Substantive** には、プレイブックやランチャーの実行権限の変更と、分類できなかった
+ファイルが表示されます。**Generated banner only** と **Pinned link only** には、生成時の
+バージョン表記または上流へのMarkdownリンクの固定リビジョンだけが変わったパスが
+表示されます。既定のインストール対象や明示呼び出しの変更も確認でき、フック版と
+個人用プラグインは個別に表示されます。
+
+リポジトリと異なる場所に生成した場合は、`--before-skills` または `--after-skills` と、
+対応する `--before-marketplace` または `--after-marketplace` でパスを指定してください。
+
 ## ライセンス
 
 このリポジトリで独自に作成したインストーラ、変換スクリプト、ドキュメントには[MIT License](LICENSE)を適用します。

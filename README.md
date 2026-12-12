@@ -304,6 +304,23 @@ crash or failed rollback, preserving any backup before rebuilding.
 CI rebuilds both host distributions from the
 pinned upstream revision and compares them with the committed tree.
 
+### Review a refresh
+
+Compare two local repository snapshots with Python 3.11 or newer.
+
+```bash
+python3 scripts/report_upgrade.py ../poteto-before ../poteto-after
+```
+
+Review **Substantive** for changed playbooks, launcher permissions, and files the
+report cannot classify. **Generated banner only** and **Pinned link only** list
+paths where the change is limited to the generated version line or the pinned
+revision in an upstream Markdown link. The report also shows default install and
+explicit invocation changes, with separate entries for hook and personal variants.
+
+For a build outside the snapshot layout, pass `--before-skills` or `--after-skills`
+and the matching `--before-marketplace` or `--after-marketplace` path.
+
 ## License
 
 The repository-authored installer, converter, and documentation are available under the [MIT License](LICENSE).
