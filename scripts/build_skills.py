@@ -1126,14 +1126,15 @@ def write_skill(
 def source_revision(source: Path) -> str | None:
     try:
         result = subprocess.run(
-            ["git", "-C", str(source), "rev-parse", "HEAD"],
+            ["git", "-C", str(source), "rev-parse", "--show-toplevel", "HEAD"],
             check=True,
             capture_output=True,
             text=True,
         )
     except (OSError, subprocess.CalledProcessError):
         return None
-    return result.stdout.strip()
+    root, revision = result.stdout.rstrip("\n").rsplit("\n", 1)
+    return revision if Path(root).resolve() == source.resolve() else None
 
 
 def sha256_file(path: Path) -> str:
