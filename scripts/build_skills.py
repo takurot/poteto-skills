@@ -55,6 +55,7 @@ PREFERRED_DUPLICATES = {
 EXPERIMENTAL_SKILLS = {"docs-canvas"}
 
 SERVICE_GUIDES = {
+    ("prosocial", "personalize-with-prosocial"): "personalize-with-prosocial.md",
     ("x-money", "x-money-guide"): "x-money-guide.md",
 }
 

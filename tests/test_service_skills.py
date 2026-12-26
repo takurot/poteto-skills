@@ -1,3 +1,4 @@
+import json
 import unittest
 
 import yaml
@@ -49,6 +50,48 @@ class XMoneyConversionTests(ConverterFixture):
         self.assertIn(
             "Test x-money-guide workflow",
             (self.output / "codex" / "x-money-guide" / "SKILL.md").read_text(),
+        )
+
+
+class ProSocialConversionTests(ConverterFixture):
+    def test_both_hosts_gate_prosocial_and_preserve_member_tool_guidance(self) -> None:
+        guide = self.add_plugin(
+            "prosocial",
+            "personalize-with-prosocial",
+            "name: personalize-with-prosocial\ndescription: Take or resume your PSI",
+        )
+        manifest = guide.parents[1] / ".cursor-plugin" / "plugin.json"
+        fields = json.loads(manifest.read_text())
+        fields["mcpServers"] = "./mcp.json"
+        manifest.write_text(json.dumps(fields))
+        (guide / "SKILL.md").write_text(
+            (guide / "SKILL.md").read_text()
+            + "\nAlways use open_people_skills_index and continue_people_skills_index.\n"
+        )
+        build_skills.build(self.source, self.output)
+        for host in ("claude-code/skills", "codex", "codex-plugins/prosocial/skills"):
+            with self.subTest(host=host):
+                skill = self.output / host / "personalize-with-prosocial"
+                guide_text = (skill / "SKILL.md").read_text()
+                description = yaml.safe_load(guide_text.split("---", 2)[1])["description"]
+                self.assertIn("PSI assessment is unavailable", description)
+                self.assertIn("separately configured ProSocial MCP", guide_text)
+                self.assertIn("OAuth", guide_text)
+                self.assertIn("even when PSI tools are listed", guide_text)
+                self.assertIn("Do not use ProSocial in unrelated conversations", guide_text)
+                self.assertIn("upgrade_required", guide_text)
+                self.assertIn("Stop the gated task", guide_text)
+                self.assertIn("check_message_warmth_competence", guide_text)
+                self.assertNotIn("open_people_skills_index", guide_text)
+                self.assertNotIn("continue_people_skills_index", guide_text)
+                self.assertEqual((skill / "LICENSE").read_text(), MIT_LICENSE)
+
+    def test_unrelated_prosocial_named_skill_is_not_replaced(self) -> None:
+        self.add_plugin("example", "personalize-with-prosocial")
+        build_skills.build(self.source, self.output)
+        self.assertIn(
+            "Test personalize-with-prosocial workflow",
+            (self.output / "codex" / "personalize-with-prosocial" / "SKILL.md").read_text(),
         )
 
 
