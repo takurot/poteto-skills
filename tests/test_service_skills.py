@@ -31,6 +31,10 @@ class XMoneyConversionTests(ConverterFixture):
                 self.assertIn("Never invent or reuse approval", guide_text)
                 self.assertIn("no order was placed and no charge was made", guide_text)
                 self.assertIn("Check the status in the official X Money app before taking further action", guide_text)
+                self.assertIn("Do not initiate, continue, retry, or switch routes", guide_text)
+                self.assertIn("do not request replacement card details or submit checkout", guide_text)
+                self.assertIn("Do not retry, issue another card, or suggest paying again", guide_text)
+                self.assertIn("Do not offer another payment route", guide_text)
                 for cursor_instruction in ("SendToUser", "approval_card", "approve_in_app"):
                     self.assertNotIn(cursor_instruction, guide_text)
                 self.assertEqual((skill / "LICENSE").read_text(), MIT_LICENSE)
