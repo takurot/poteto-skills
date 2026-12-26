@@ -1548,7 +1548,7 @@
     },
     {
       "name": "x-money",
-      "version": "1.0.0+poteto.48237bf",
+      "version": "1.0.0+poteto.d067a2f",
       "category": "Integrations",
       "skills": [
         "x-money-guide"
@@ -2460,7 +2460,7 @@
     "claude-code/skills/x-api-mcp-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "claude-code/skills/x-api-mcp-guide/SKILL.md": "5a7e23b2b90eec0736811d87a78df8e399b0d9ab3d9dd0f639c2d109974d2614",
     "claude-code/skills/x-money-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
-    "claude-code/skills/x-money-guide/SKILL.md": "3cd26f34bbeed68c0cb219124f1d5c939c6543aae6e80c95c94d85f3ee25a83d",
+    "claude-code/skills/x-money-guide/SKILL.md": "4aef13a4fe6e0709b6dcfb284824ab850b3804b197556bd2169d2341f700d695",
     "codex/add-dictation/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex/add-dictation/SKILL.md": "95fe561fb08cec9321865ea07642b92f02f0895d6e365cf6be2e7ce8c2c0a918",
     "codex/add-dictation/agents/openai.yaml": "7f547e68d16514130dbfe9b267bf8630f5a63e8bd879951c85bdb4544c6596a0",
@@ -3512,7 +3512,7 @@
     "codex/x-api-mcp-guide/SKILL.md": "c4fa46cbdcdea9ff0f45ef312e8ed030c08d1d692637b9acf08c5e08fbca86a3",
     "codex/x-api-mcp-guide/agents/openai.yaml": "5ba931bbf9c1f3ccafc56564ee10dfdd510667041fa3e2d42caadf1c78f26ff0",
     "codex/x-money-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
-    "codex/x-money-guide/SKILL.md": "6c65a831c712f613db342390ec39b7e97b429a799d6b52b1c2f20b667591d5b2",
+    "codex/x-money-guide/SKILL.md": "add6f704902b24cbfd98e927c28c357bcd0f237b65f69bc27fff72fdd45bcd30",
     "codex/x-money-guide/agents/openai.yaml": "63d946950c5838d2d57e192b79af9caee12f18c2b48abf19925cb80e08d99d2d",
     "codex-plugins/advisor/.codex-plugin/plugin.json": "63b5019ba8c319787eb03715d2433613bd746562138630b98529c34ab1dc7356",
     "codex-plugins/advisor/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
@@ -4662,11 +4662,11 @@
     "codex-plugins/x/skills/x-api-mcp-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex-plugins/x/skills/x-api-mcp-guide/SKILL.md": "c4fa46cbdcdea9ff0f45ef312e8ed030c08d1d692637b9acf08c5e08fbca86a3",
     "codex-plugins/x/skills/x-api-mcp-guide/agents/openai.yaml": "5ba931bbf9c1f3ccafc56564ee10dfdd510667041fa3e2d42caadf1c78f26ff0",
-    "codex-plugins/x-money/.codex-plugin/plugin.json": "3544f4cc18688d372f3fc65e63346ad65439d5216c1d3b966719eac43db61311",
+    "codex-plugins/x-money/.codex-plugin/plugin.json": "a35733736c2b38f873eee689d3d8f0e24ab2e67db1aa80d13a377d25c6294145",
     "codex-plugins/x-money/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
-    "codex-plugins/x-money/plugin.json": "982258287a353f85d7d1351d3e431788476d373f55db7a03331a919b6279f33e",
+    "codex-plugins/x-money/plugin.json": "3d2f3854fa37312e4f1ee5dc5019abaa851797619d089dc3803cb3c8512a11b7",
     "codex-plugins/x-money/skills/x-money-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
-    "codex-plugins/x-money/skills/x-money-guide/SKILL.md": "6c65a831c712f613db342390ec39b7e97b429a799d6b52b1c2f20b667591d5b2",
+    "codex-plugins/x-money/skills/x-money-guide/SKILL.md": "add6f704902b24cbfd98e927c28c357bcd0f237b65f69bc27fff72fdd45bcd30",
     "codex-plugins/x-money/skills/x-money-guide/agents/openai.yaml": "63d946950c5838d2d57e192b79af9caee12f18c2b48abf19925cb80e08d99d2d"
   },
   "executable_files": [
