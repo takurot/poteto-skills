@@ -40,6 +40,11 @@ class XMoneyConversionTests(ConverterFixture):
                     self.assertNotIn(cursor_instruction, guide_text)
                 self.assertEqual((skill / "LICENSE").read_text(), MIT_LICENSE)
 
+        package = self.output / "codex-plugins" / "x-money"
+        for path in ("plugin.json", ".codex-plugin/plugin.json"):
+            manifest = json.loads((package / path).read_text())
+            self.assertIn("transactions are unavailable", manifest["description"])
+
         for host in ("codex", "codex-plugins/x-money/skills"):
             metadata = self.output / host / "x-money-guide" / "agents" / "openai.yaml"
             self.assertIn("transactions are unavailable", metadata.read_text())
