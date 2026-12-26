@@ -120,8 +120,9 @@ class RefreshCompatibilityTests(ConverterFixture):
 
     def test_morpho_preparation_stops_without_mcp_or_if_a_signature_is_required(self) -> None:
         guide = self.add_plugin("morpho", "safe-transactions")
+        first_call = "Look up the vault with `morpho_get_vault`."
         with (guide / "SKILL.md").open("a") as skill:
-            skill.write(self.signature_step)
+            skill.write(f"\n{first_call}\n{self.signature_step}")
         build_skills.build(self.source, self.output)
         for host in ("claude-code/skills", "codex", "codex-plugins/morpho/skills"):
             with self.subTest(host=host):
@@ -129,7 +130,7 @@ class RefreshCompatibilityTests(ConverterFixture):
                 self.assertIn("If the external Morpho MCP", text)
                 self.assertIn("stop before preparing anything", text)
                 signature_guard = "If the request supplies wallet signatures or signed payloads, stop before any tool call."
-                self.assertLess(text.index(signature_guard), text.index("If `data.status`"))
+                self.assertLess(text.index(signature_guard), text.index(first_call))
                 self.assertIn("Do not echo or forward the signatures or payloads", text)
                 self.assertIn("stop and explain that approval must happen in the user's wallet", text)
                 self.assertNotIn("gives you the signatures", text)
