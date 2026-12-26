@@ -107,14 +107,16 @@ class ProSocialConversionTests(ConverterFixture):
 
 
 class RefreshCompatibilityTests(ConverterFixture):
+    signature_step = (
+        "\nIf `data.status` is `signature_required`, the user signs each "
+        "`data.signatures[].typed_data` message in their own wallet and gives you the "
+        "signatures; call the same tool again with `continuation` and those signatures.\n"
+    )
+
     def test_morpho_preparation_stops_without_mcp_or_if_a_signature_is_required(self) -> None:
         guide = self.add_plugin("morpho", "safe-transactions")
         with (guide / "SKILL.md").open("a") as skill:
-            skill.write(
-                "\nIf `data.status` is `signature_required`, the user signs each "
-                "`data.signatures[].typed_data` message in their own wallet and gives you the "
-                "signatures; call the same tool again with `continuation` and those signatures.\n"
-            )
+            skill.write(self.signature_step)
         build_skills.build(self.source, self.output)
         for host in ("claude-code/skills", "codex", "codex-plugins/morpho/skills"):
             with self.subTest(host=host):
@@ -124,6 +126,19 @@ class RefreshCompatibilityTests(ConverterFixture):
                 self.assertIn("stop and explain that approval must happen in the user's wallet", text)
                 self.assertNotIn("gives you the signatures", text)
                 self.assertNotIn("`continuation`", text)
+
+    def test_morpho_rejects_a_changed_or_duplicated_signature_step(self) -> None:
+        guide = self.add_plugin("morpho", "safe-transactions") / "SKILL.md"
+        initial = guide.read_text()
+        for case, body in (
+            ("changed", self.signature_step.replace("gives you the", "shares the")),
+            ("duplicated", self.signature_step * 2),
+        ):
+            with self.subTest(case=case):
+                guide.write_text(initial + body)
+                with self.assertRaisesRegex(ValueError, "upstream signature step changed"):
+                    build_skills.build(self.source, self.output)
+                self.assertFalse(self.output.exists())
 
     def test_mcp_only_plugins_do_not_ship_as_skills_or_marketplace_plugins(self) -> None:
         self.add_plugin("example", "guide")
