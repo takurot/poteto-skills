@@ -92,6 +92,11 @@ class ProSocialConversionTests(ConverterFixture):
                 self.assertNotIn("continue_people_skills_index", guide_text)
                 self.assertEqual((skill / "LICENSE").read_text(), MIT_LICENSE)
 
+        package = self.output / "codex-plugins" / "prosocial"
+        for path in ("plugin.json", ".codex-plugin/plugin.json"):
+            manifest = json.loads((package / path).read_text())
+            self.assertIn("PSI assessment is unavailable", manifest["description"])
+
     def test_unrelated_prosocial_named_skill_is_not_replaced(self) -> None:
         self.add_plugin("example", "personalize-with-prosocial")
         build_skills.build(self.source, self.output)
