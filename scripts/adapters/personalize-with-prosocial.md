@@ -1,5 +1,5 @@
 ---
-description: "Use connected ProSocial coaching tools for requested interpersonal help. The PSI assessment is unavailable in Claude Code and Codex."
+description: "The PSI assessment is unavailable in Claude Code and Codex. Use connected ProSocial coaching tools for requested interpersonal help."
 ---
 
 # Personalize with ProSocial

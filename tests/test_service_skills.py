@@ -40,6 +40,11 @@ class XMoneyConversionTests(ConverterFixture):
                     self.assertNotIn(cursor_instruction, guide_text)
                 self.assertEqual((skill / "LICENSE").read_text(), MIT_LICENSE)
 
+        package = self.output / "codex-plugins" / "x-money"
+        for path in ("plugin.json", ".codex-plugin/plugin.json"):
+            manifest = json.loads((package / path).read_text())
+            self.assertIn("transactions are unavailable", manifest["description"])
+
         for host in ("codex", "codex-plugins/x-money/skills"):
             metadata = self.output / host / "x-money-guide" / "agents" / "openai.yaml"
             self.assertIn("transactions are unavailable", metadata.read_text())
@@ -86,6 +91,11 @@ class ProSocialConversionTests(ConverterFixture):
                 self.assertNotIn("open_people_skills_index", guide_text)
                 self.assertNotIn("continue_people_skills_index", guide_text)
                 self.assertEqual((skill / "LICENSE").read_text(), MIT_LICENSE)
+
+        package = self.output / "codex-plugins" / "prosocial"
+        for path in ("plugin.json", ".codex-plugin/plugin.json"):
+            manifest = json.loads((package / path).read_text())
+            self.assertIn("PSI assessment is unavailable", manifest["description"])
 
     def test_unrelated_prosocial_named_skill_is_not_replaced(self) -> None:
         self.add_plugin("example", "personalize-with-prosocial")

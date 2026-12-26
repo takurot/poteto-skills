@@ -1,7 +1,7 @@
 {
   "name": "prosocial",
-  "version": "1.0.0+poteto.3ade740",
-  "description": "Check and rewrite messages for warmth and competence, audit first impressions, and pull people skills tactics.",
+  "version": "1.0.0+poteto.2ec852e",
+  "description": "The PSI assessment is unavailable in Claude Code and Codex. Use connected ProSocial coaching tools for requested interpersonal help.",
   "author": {
     "name": "Cursor"
   },
@@ -22,8 +22,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "ProSocial",
-    "shortDescription": "Check and rewrite messages for warmth and competence, audit first impressions, and pull people...",
-    "longDescription": "Check and rewrite messages for warmth and competence, audit first impressions, and pull people skills tactics.",
+    "shortDescription": "The PSI assessment is unavailable in Claude Code and Codex.",
+    "longDescription": "The PSI assessment is unavailable in Claude Code and Codex. Use connected ProSocial coaching tools for requested interpersonal help.",
     "developerName": "Cursor",
     "category": "Integrations",
     "websiteURL": "https://app.tryprosocial.com"
