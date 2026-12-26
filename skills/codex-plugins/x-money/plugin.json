@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "x-money",
-  "version": "1.0.0+poteto.7f67ede",
+  "version": "1.0.0+poteto.b95dfac",
   "description": "Use your X Money Card, send money to users on X, manage your finances, view your balance and browse through your transaction history.",
   "author": {
     "name": "Cursor"

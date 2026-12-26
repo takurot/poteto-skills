@@ -54,6 +54,10 @@ PREFERRED_DUPLICATES = {
 
 EXPERIMENTAL_SKILLS = {"docs-canvas"}
 
+SERVICE_GUIDES = {
+    ("x-money", "x-money-guide"): "x-money-guide.md",
+}
+
 DOCS_CANVAS_SMOKE_HTML = """<!doctype html>
 <html lang="en">
 <head>
@@ -290,6 +294,12 @@ def load_skills(source: Path) -> list[SourceSkill]:
         raw_name = fields.get("name", skill_file.parent.name)
         if not isinstance(raw_name, str):
             raise ValueError(f"{skill_file}: name must be a string")
+        name = normalized_name(raw_name, skill_file)
+        guide = SERVICE_GUIDES.get((manifest["name"], name))
+        if guide:
+            adapter = ROOT / "scripts" / "adapters" / guide
+            frontmatter, body = split_frontmatter(adapter.read_text(encoding="utf-8"), adapter)
+            fields["description"] = frontmatter_fields(frontmatter, adapter)["description"]
         raw_description = fields.get("description", "")
         if not isinstance(raw_description, str):
             raise ValueError(f"{skill_file}: description must be a string")
@@ -300,7 +310,7 @@ def load_skills(source: Path) -> list[SourceSkill]:
         explicit_value = fields.get("disable-model-invocation", False)
         candidates.append(
             SourceSkill(
-                name=normalized_name(raw_name, skill_file),
+                name=name,
                 description=description,
                 explicit_only=frontmatter_bool(
                     explicit_value, "disable-model-invocation", skill_file

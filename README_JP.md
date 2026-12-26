@@ -292,6 +292,7 @@ Skill の文章やローカルスクリプトは移植できますが、Cursor �
 - 通常の Claude Code と Codex のインストールでは Cursor フックの処理を手動で行います。任意の `codex-hooks` plugin は、上限付きの継続、advisor の通知、continual-learning の index 管理を Codex に移植します。フックの信頼設定と、セッションごとの明示的な有効化が必要です。
 - Cursor Canvas は、利用できない場合に通常の HTML 成果物へフォールバックする注記を追加しています。
 - MCP を使う Skills は、対応する MCP サーバーを Claude Code/Codex 側で別途設定する必要があります。
+- X Money の残高や履歴の参照には別途サービス側の認証が必要です。両ホストの X Money 承認経路は未検証のため、変換版ガイドでは送金・支払いリクエスト・購入を停止します。
 - Cursor SDK や Cursor Cloud Agents を操作する Skill は、引き続き Cursor の認証情報とサービスを必要とします。
 - 固有名の subagent は自動登録しません。元の agent 定義を `references/cursor-agents/` に同梱しているので、利用可能な汎用 subagent へのプロンプトとして使います。
 - Codex 上の pstack: 変換済みの各 pstack Skill は `references/codex-adapter.md`(原本: `scripts/adapters/pstack-codex.md`)を同梱します。`Task` は `spawn_agent`(`task_name` を指定し、新しいコンテキストで動かす worker には `fork_turns: "none"`)と `wait_agent`、`resume` は `followup_task`、`AskQuestion` は `request_user_input`、todo リストは提供されていれば `update_plan`(なければ返信内)、名前付きサブエージェントは同梱定義を埋め込んだ brief、現在の transcript は `$CODEX_THREAD_ID` の rollout ファイルに対応づけます。Cursor Automations、`/loop`、Cursor クラウドエージェントは、実行したと報告せず 1 行の注記でスキップします。ツール名は Codex CLI 0.169.0 で確認したもので、セッションのツールスキーマが異なる場合はそちらに従うようアダプタが指示します。
