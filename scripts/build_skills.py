@@ -753,6 +753,25 @@ def uses_pstack_codex_adapter(skill: SourceSkill, target: str) -> bool:
     return target == "codex" and skill.plugin_name == PSTACK_PLUGIN
 
 
+def adapt_morpho_transactions(body: str) -> str:
+    upstream_signature_step = (
+        "If `data.status` is `signature_required`, the user signs each "
+        "`data.signatures[].typed_data` message in their own wallet and gives you the "
+        "signatures; call the same tool again with `continuation` and those signatures."
+    )
+    if body.count(upstream_signature_step) != 1:
+        raise ValueError("Morpho safe-transactions: upstream signature step changed; review the wallet boundary")
+    body = body.replace(
+        upstream_signature_step,
+        "If `data.status` is `signature_required`, stop and explain that approval must happen in "
+        "the user's wallet. Do not collect signatures or continue the transaction in the agent.",
+    )
+    return (
+        "If the external Morpho MCP or any required tool is unavailable, stop before preparing "
+        "anything. The user reviews, signs and submits in their own wallet.\n\n" + body
+    )
+
+
 def adapt_body(skill: SourceSkill, target: str) -> str:
     if target == "claude-code":
         user_skills = "~/.claude/skills/"
@@ -849,6 +868,8 @@ def adapt_body(skill: SourceSkill, target: str) -> str:
     body = adapt_pr_review_canvas(skill.name, body)
     body = adapt_pstack_config(skill.name, body, models_file)
     body = adapt_docs_canvas(skill.name, body, host)
+    if (skill.plugin_name, skill.name) == ("morpho", "safe-transactions"):
+        body = adapt_morpho_transactions(body)
 
     notes = compatibility_notes(skill)
     preface = [

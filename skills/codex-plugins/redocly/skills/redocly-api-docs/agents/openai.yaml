@@ -1,0 +1,3 @@
+interface:
+  display_name: "Redocly Api Docs"
+  short_description: "Use when adding or changing API reference docs in a Redocly..."

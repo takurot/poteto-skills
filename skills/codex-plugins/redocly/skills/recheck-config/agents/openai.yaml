@@ -1,0 +1,3 @@
+interface:
+  display_name: "Recheck Config"
+  short_description: "Use when you create or tune the recheck block and recheck/..."

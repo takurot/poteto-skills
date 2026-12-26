@@ -1,0 +1,3 @@
+interface:
+  display_name: "Redocly Lint Rules"
+  short_description: "Implement a Redocly CLI lint rule in a user's redocly.yaml..."

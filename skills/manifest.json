@@ -2,8 +2,8 @@
   "schema_version": 4,
   "generator": "scripts/build_skills.py",
   "source": "https://github.com/cursor/plugins",
-  "source_revision": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
-  "skill_count": 112,
+  "source_revision": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
+  "skill_count": 121,
   "skills": [
     {
       "name": "add-dictation",
@@ -621,6 +621,19 @@
       "compatibility_notes": []
     },
     {
+      "name": "personalize-with-prosocial",
+      "plugin": "prosocial",
+      "plugin_version": "1.0.0",
+      "source": "third_party/prosocial/skills/personalize-with-prosocial/SKILL.md",
+      "license": "MIT",
+      "explicit_only": false,
+      "experimental": false,
+      "default_install": true,
+      "compatibility_notes": [
+        "This skill requires the corresponding MCP server to be configured separately."
+      ]
+    },
+    {
       "name": "port-github-app-to-origin",
       "plugin": "origin-apps",
       "plugin_version": "0.1.0",
@@ -983,6 +996,97 @@
       ]
     },
     {
+      "name": "recheck-config",
+      "plugin": "redocly",
+      "plugin_version": "1.0.0",
+      "source": "third_party/redocly/skills/recheck-config/SKILL.md",
+      "license": "MIT",
+      "explicit_only": false,
+      "experimental": false,
+      "default_install": true,
+      "compatibility_notes": [
+        "This skill requires the corresponding MCP server to be configured separately."
+      ]
+    },
+    {
+      "name": "recheck-lint",
+      "plugin": "redocly",
+      "plugin_version": "1.0.0",
+      "source": "third_party/redocly/skills/recheck-lint/SKILL.md",
+      "license": "MIT",
+      "explicit_only": false,
+      "experimental": false,
+      "default_install": true,
+      "compatibility_notes": [
+        "This skill requires the corresponding MCP server to be configured separately."
+      ]
+    },
+    {
+      "name": "redocly",
+      "plugin": "redocly",
+      "plugin_version": "1.0.0",
+      "source": "third_party/redocly/skills/redocly/SKILL.md",
+      "license": "MIT",
+      "explicit_only": false,
+      "experimental": false,
+      "default_install": true,
+      "compatibility_notes": [
+        "This skill requires the corresponding MCP server to be configured separately."
+      ]
+    },
+    {
+      "name": "redocly-api-docs",
+      "plugin": "redocly",
+      "plugin_version": "1.0.0",
+      "source": "third_party/redocly/skills/redocly-api-docs/SKILL.md",
+      "license": "MIT",
+      "explicit_only": false,
+      "experimental": false,
+      "default_install": true,
+      "compatibility_notes": [
+        "This skill requires the corresponding MCP server to be configured separately."
+      ]
+    },
+    {
+      "name": "redocly-authoring",
+      "plugin": "redocly",
+      "plugin_version": "1.0.0",
+      "source": "third_party/redocly/skills/redocly-authoring/SKILL.md",
+      "license": "MIT",
+      "explicit_only": false,
+      "experimental": false,
+      "default_install": true,
+      "compatibility_notes": [
+        "This skill requires the corresponding MCP server to be configured separately."
+      ]
+    },
+    {
+      "name": "redocly-cli",
+      "plugin": "redocly",
+      "plugin_version": "1.0.0",
+      "source": "third_party/redocly/skills/redocly-cli/SKILL.md",
+      "license": "MIT",
+      "explicit_only": false,
+      "experimental": false,
+      "default_install": true,
+      "compatibility_notes": [
+        "This skill requires the corresponding MCP server to be configured separately."
+      ]
+    },
+    {
+      "name": "redocly-lint-rules",
+      "plugin": "redocly",
+      "plugin_version": "1.0.0",
+      "source": "third_party/redocly/skills/redocly-lint-rules/SKILL.md",
+      "license": "MIT",
+      "explicit_only": false,
+      "experimental": false,
+      "default_install": true,
+      "compatibility_notes": [
+        "This skill requires the corresponding MCP server to be configured separately."
+      ]
+    },
+    {
       "name": "reflect",
       "plugin": "pstack",
       "plugin_version": "0.15.51",
@@ -1047,6 +1151,19 @@
       "experimental": false,
       "default_install": true,
       "compatibility_notes": []
+    },
+    {
+      "name": "safe-transactions",
+      "plugin": "morpho",
+      "plugin_version": "1.0.0",
+      "source": "third_party/morpho/skills/safe-transactions/SKILL.md",
+      "license": "MIT",
+      "explicit_only": false,
+      "experimental": false,
+      "default_install": true,
+      "compatibility_notes": [
+        "This skill requires the corresponding MCP server to be configured separately."
+      ]
     },
     {
       "name": "setup-pstack",
@@ -1264,7 +1381,7 @@
     {
       "name": "x-api-mcp-guide",
       "plugin": "x",
-      "plugin_version": "2.11.2",
+      "plugin_version": "2.11.4",
       "source": "third_party/x/skills/x-api-mcp-guide/SKILL.md",
       "license": "MIT",
       "explicit_only": false,
@@ -1418,6 +1535,14 @@
       ]
     },
     {
+      "name": "morpho",
+      "version": "1.0.0+poteto.6bb7c04",
+      "category": "Integrations",
+      "skills": [
+        "safe-transactions"
+      ]
+    },
+    {
       "name": "orchestrate",
       "version": "1.1.0+poteto.856382e",
       "category": "Developer Tools",
@@ -1435,8 +1560,16 @@
       ]
     },
     {
+      "name": "prosocial",
+      "version": "1.0.0+poteto.3ade740",
+      "category": "Integrations",
+      "skills": [
+        "personalize-with-prosocial"
+      ]
+    },
+    {
       "name": "pstack",
-      "version": "0.15.51+poteto.6d13965",
+      "version": "0.15.51+poteto.672f500",
       "category": "Developer Tools",
       "skills": [
         "architect",
@@ -1512,6 +1645,20 @@
       ]
     },
     {
+      "name": "redocly",
+      "version": "1.0.0+poteto.80b7a7e",
+      "category": "Integrations",
+      "skills": [
+        "recheck-config",
+        "recheck-lint",
+        "redocly",
+        "redocly-api-docs",
+        "redocly-authoring",
+        "redocly-cli",
+        "redocly-lint-rules"
+      ]
+    },
+    {
       "name": "tailscale",
       "version": "1.0.7+poteto.f2af96e",
       "category": "Integrations",
@@ -1540,7 +1687,7 @@
     },
     {
       "name": "x",
-      "version": "2.11.2+poteto.8074d52",
+      "version": "2.11.4+poteto.793e69d",
       "category": "Integrations",
       "skills": [
         "x-api-mcp-guide"
@@ -1793,11 +1940,13 @@
     "claude-code/skills/orchestrate/scripts/tsconfig.json": "f952f412996c3ca4d2a81825f4ec587762e891ad6c8123925d0a6b5b97ff3d3e",
     "claude-code/skills/origin-api/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "claude-code/skills/origin-api/SKILL.md": "296c9fb41499e74a5ccd0b5af59d74e9a09440cb2cb7ad1d9211826c3d74fba4",
+    "claude-code/skills/personalize-with-prosocial/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
+    "claude-code/skills/personalize-with-prosocial/SKILL.md": "ae1c5d97fa512b5d29470eb144f307eb8ee6f06160dad6b943f0210e5e2b81c2",
     "claude-code/skills/port-github-app-to-origin/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "claude-code/skills/port-github-app-to-origin/SKILL.md": "c8c2435d05e0603f5b581fcf345aad65607190fc696f4122ef68f042f7fd6fd2",
     "claude-code/skills/port-github-app-to-origin/references/brief.md": "26e4e31ee476644cfb54ea84577bc7dc60f49a78c98c044278293914fe167734",
     "claude-code/skills/poteto-help/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
-    "claude-code/skills/poteto-help/SKILL.md": "f9f7297a42d64f9bb6ac1afe9c67c431eea0f1a1644b77b251253bcdb335dc8b",
+    "claude-code/skills/poteto-help/SKILL.md": "5c8897ad549b1594bae17d1177f37b1be3d7e7a44c83d3dee3e66028b2552aaf",
     "claude-code/skills/poteto-help/references/cursor-agents/poteto-agent.md": "d96f01923c2d0969200d57b91861812a8234638cf1aa864c513c3da56eea77c5",
     "claude-code/skills/poteto-help/references/prompting.md": "463f450c44a60afd001a2f69fdf8a5dea174351f339369b12ec3c41515e564d3",
     "claude-code/skills/poteto-help/references/recipes.md": "2ae5ce6cfd8724a23a01e95863768aa30f2128564327a5abb688a336f31727ce",
@@ -1905,6 +2054,20 @@
     "claude-code/skills/ralph-loop-help/SKILL.md": "5206ed8fb169e78df68ff7ed5f4482ca1243c587509a322f97838c65d07bb56d",
     "claude-code/skills/recall/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
     "claude-code/skills/recall/SKILL.md": "3655bc618bc508820d8255533f9b7006bdea55c8a04b4d06f7866a60519da421",
+    "claude-code/skills/recheck-config/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "claude-code/skills/recheck-config/SKILL.md": "8730503b16b19f566c80dc155ccc0bce560893e8f5a6d2927c7cddbcb08bc213",
+    "claude-code/skills/recheck-lint/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "claude-code/skills/recheck-lint/SKILL.md": "276c9be9963704817c33c13d7f054bf7d911390dfa65c8d223ffe433093c6bad",
+    "claude-code/skills/redocly/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "claude-code/skills/redocly/SKILL.md": "fb2aaec293e29c79e0c7f1b81fd5164fe83e7dcf96ced8a568e7498c1f0d51a3",
+    "claude-code/skills/redocly-api-docs/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "claude-code/skills/redocly-api-docs/SKILL.md": "0551ddbfa4188e00c63385adcc2319529f17d7732ceb7164e9357aee1a1f6f9f",
+    "claude-code/skills/redocly-authoring/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "claude-code/skills/redocly-authoring/SKILL.md": "fdb40add1f3ccc564399611c128abf3b7a8eb419266c27cf57feb34aa73331e1",
+    "claude-code/skills/redocly-cli/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "claude-code/skills/redocly-cli/SKILL.md": "e561f8a47bc9f5d172c753164f38333ee215a83490f016af955ad6e72c738e80",
+    "claude-code/skills/redocly-lint-rules/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "claude-code/skills/redocly-lint-rules/SKILL.md": "0783bd05f06d90fe981ac3d94bef2c128b4b3a8e1c140f717e4144af6eb61889",
     "claude-code/skills/reflect/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
     "claude-code/skills/reflect/SKILL.md": "b5ec8da9720fbc8a82027c3ab8cee609350cbbb5542927dbd0848df6769aedda",
     "claude-code/skills/reframe/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
@@ -1917,6 +2080,8 @@
     "claude-code/skills/run-learning-retrospective/SKILL.md": "3b85e138882e94c2e0ad7e6e532e9f7f45304fdd97cf0561e188d72a08d4c3e4",
     "claude-code/skills/run-smoke-tests/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "claude-code/skills/run-smoke-tests/SKILL.md": "c23078d689c99b2ac1d38fd831c0cc31bdccb830e25f4d49d393c18a2264f6cf",
+    "claude-code/skills/safe-transactions/LICENSE": "00db03c726541a6da78c37b960f7e0c2d426f261873b8cfb6b375d0ac5226651",
+    "claude-code/skills/safe-transactions/SKILL.md": "22c5213ddb4a215f9755c567c8d056cf671fbb77e0687ac5bd7ab86922ef3971",
     "claude-code/skills/setup-pstack/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
     "claude-code/skills/setup-pstack/SKILL.md": "5b76c05e69ff10eea139bbbd781b5dc765ca65a303af0d540ec39335e2b35f55",
     "claude-code/skills/sharpen/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
@@ -2458,7 +2623,7 @@
     "claude-code/skills/workflow-from-chats/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "claude-code/skills/workflow-from-chats/SKILL.md": "d24ef86e9f32411aa98c9858607d07d20d6ceba401ff523436df55c980c7aac0",
     "claude-code/skills/x-api-mcp-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
-    "claude-code/skills/x-api-mcp-guide/SKILL.md": "5a7e23b2b90eec0736811d87a78df8e399b0d9ab3d9dd0f639c2d109974d2614",
+    "claude-code/skills/x-api-mcp-guide/SKILL.md": "89086b733704a530f417eeca8b2c8cc39d5e326d7443179f073daf8126aa1739",
     "claude-code/skills/x-money-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "claude-code/skills/x-money-guide/SKILL.md": "4dd2af925488739cc579e02a3b8be446c1e5961982097d5e62d741a8876e12b3",
     "codex/add-dictation/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
@@ -2747,12 +2912,15 @@
     "codex/origin-api/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex/origin-api/SKILL.md": "7044f806da5425cb8e61824d66f685ae88a4df43705452d91f201309ab240950",
     "codex/origin-api/agents/openai.yaml": "27808ebce4c852aee504ff2b7c77d3db820d58d5929eefc3ecbd8f2c5b383bc7",
+    "codex/personalize-with-prosocial/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
+    "codex/personalize-with-prosocial/SKILL.md": "7eb497c09c9ce1ae0e5e4b1c3d38dd3a12620e70fb27d2fc67f59486461fe506",
+    "codex/personalize-with-prosocial/agents/openai.yaml": "65db7c1eb5eb4fa779781765bf60dc97013d55084dcd4c56ac305ec3624e49ca",
     "codex/port-github-app-to-origin/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex/port-github-app-to-origin/SKILL.md": "866e60690cd2d005eaf95dbd1e51b039c46fee06d7f6850f0b8df18bb30d07ae",
     "codex/port-github-app-to-origin/agents/openai.yaml": "60e325c7e301c1e0729570d123d9d575ce8b17859e4b36b8e932beedb10b4828",
     "codex/port-github-app-to-origin/references/brief.md": "26e4e31ee476644cfb54ea84577bc7dc60f49a78c98c044278293914fe167734",
     "codex/poteto-help/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
-    "codex/poteto-help/SKILL.md": "54877eae62b7f9bc57c502e0738cd9396138ee0f441fcc03b3cea91c343ba4e8",
+    "codex/poteto-help/SKILL.md": "ce5c6c5331e0637aebe123d50000b5978a58775c1d8dcf99184d576b283feac2",
     "codex/poteto-help/agents/openai.yaml": "51b4e4b75c5f2f09ce927b8ef27731a3e768d700703f575cfef890e2a2c3848a",
     "codex/poteto-help/references/codex-adapter.md": "a803a373206a842bce342dea9d8688cd4817408dac2cc48fe5f94169ed9eb66c",
     "codex/poteto-help/references/cursor-agents/poteto-agent.md": "4c548184ec4ffc57697a01ce0c08d6f79005a6e669c7fb1e720106d13e53a8b1",
@@ -2918,6 +3086,27 @@
     "codex/recall/SKILL.md": "273b9c73f2befa828d96b2bc5660eb44bb476148b9f4d98f092c9f22a80ef646",
     "codex/recall/agents/openai.yaml": "a038e200226302c781682f40b52e93b5ffc3b8035feb95876d04a4e8d27ea90f",
     "codex/recall/references/codex-adapter.md": "a803a373206a842bce342dea9d8688cd4817408dac2cc48fe5f94169ed9eb66c",
+    "codex/recheck-config/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex/recheck-config/SKILL.md": "ecdc09889df2c82e5605b577466fb42b9c90ff4cb2a00a523cfd9eab2a08320f",
+    "codex/recheck-config/agents/openai.yaml": "3960a28f8a0c9c66a591dae29f3ff1d4ba840b7e7c4d10c992f18c05d47d61c0",
+    "codex/recheck-lint/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex/recheck-lint/SKILL.md": "435814914a0f67e7a32b2f9b2f9bce5c8238cd5370430df4f5c81c534c415540",
+    "codex/recheck-lint/agents/openai.yaml": "0c0fd869f2baa6b809551ed3d1a023c4ed58fd253b23304e672b766fbbea4917",
+    "codex/redocly/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex/redocly/SKILL.md": "0a4e0f299afa20a71cd1c2a4d44d76b3d97f9d900ca324ce020b2cda93bf2bf7",
+    "codex/redocly/agents/openai.yaml": "1163aabf534ba0ff0ab95fdb35077a8f1d45938ea6ce252b3591fdca7fc7bea8",
+    "codex/redocly-api-docs/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex/redocly-api-docs/SKILL.md": "849fcd2eb0b42054c6491c98242aecc72a39c6d497ba4d088943cff2b97be87b",
+    "codex/redocly-api-docs/agents/openai.yaml": "33a93f4c00520d0c57b742da89f6a988f52074e76768b6bbe6b0a35cd1142e32",
+    "codex/redocly-authoring/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex/redocly-authoring/SKILL.md": "8d495728cf674ea1b288b4213ecd6f6d778a22b061de679bbb9dca07f1187b0c",
+    "codex/redocly-authoring/agents/openai.yaml": "e9923f38c4bf304dc2b773c60a6fce2183d2fc51b3d7981416779d921ab5e9ee",
+    "codex/redocly-cli/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex/redocly-cli/SKILL.md": "cf5b7ceeecb3078934169e8c68d281484b96a3fa009a8c04159b978f723a4b77",
+    "codex/redocly-cli/agents/openai.yaml": "4a164c1524515bfbe7f1b9a5aa0542c3692c6df3a474332a96e41db5d5a46709",
+    "codex/redocly-lint-rules/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex/redocly-lint-rules/SKILL.md": "d4021084f74b6ef4065a6859818bda9d0dd28f20b5480cf1b187fc276bcd0d0d",
+    "codex/redocly-lint-rules/agents/openai.yaml": "1a8c0588cceaf51fdbb418cda21dc96e799cd2a4e8c19f119b0e8e92314dcf74",
     "codex/reflect/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
     "codex/reflect/SKILL.md": "c28b6c4796455f35c770300c5558dee95cf8a886121e8d1928df0846ef1b5527",
     "codex/reflect/agents/openai.yaml": "45debf2c872b39711753a185dfd2091ec5a0fa6d4ea8a89277eb27675e7283f2",
@@ -2938,6 +3127,9 @@
     "codex/run-smoke-tests/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex/run-smoke-tests/SKILL.md": "1baec36553cd48aa3ead3a0cbed31c67393cca22dd14eef5169fab61c2a76490",
     "codex/run-smoke-tests/agents/openai.yaml": "f0bfa6e9f560cfcff1cd3e4389221eef0763693fc7c322b8a8aa3f914fce278a",
+    "codex/safe-transactions/LICENSE": "00db03c726541a6da78c37b960f7e0c2d426f261873b8cfb6b375d0ac5226651",
+    "codex/safe-transactions/SKILL.md": "bb5ddea1ef0685abf5733010a001224a2087038bec16dd833c9c4b1e327923b8",
+    "codex/safe-transactions/agents/openai.yaml": "fc79d2d8ce73fed34e6c628864e11ad1fc05e3786f0d87e8c516e5182e0c526b",
     "codex/setup-pstack/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
     "codex/setup-pstack/SKILL.md": "e470f208a92d24cb456f6d8df01b31f2560589a1af4a5934f9afbb5b84a441f2",
     "codex/setup-pstack/agents/openai.yaml": "27cd74cc8e83df77ced4b2d9709bb99825dd3acbcf129f536bc05d277ef2dc3f",
@@ -3509,7 +3701,7 @@
     "codex/workflow-from-chats/SKILL.md": "ad469cd1b4b6646ef4fbddab5168f64c2e6bc416b2777508c3111a64258d8ab6",
     "codex/workflow-from-chats/agents/openai.yaml": "647531f3dbc504ec5c0316a89755d817bbd5813262e589d3d701d49797235380",
     "codex/x-api-mcp-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
-    "codex/x-api-mcp-guide/SKILL.md": "c4fa46cbdcdea9ff0f45ef312e8ed030c08d1d692637b9acf08c5e08fbca86a3",
+    "codex/x-api-mcp-guide/SKILL.md": "df81ce5a996fb464429b6c53ae9cfd76c4bd08e6bfb03425bc34b967b70e5867",
     "codex/x-api-mcp-guide/agents/openai.yaml": "5ba931bbf9c1f3ccafc56564ee10dfdd510667041fa3e2d42caadf1c78f26ff0",
     "codex/x-money-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex/x-money-guide/SKILL.md": "1292ebd0ebf6d180b467996b96e5261b56c9c843fe16571bfb8596128ec1bbcf",
@@ -3713,6 +3905,12 @@
     "codex-plugins/grok-voice/skills/debug-voice/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex-plugins/grok-voice/skills/debug-voice/SKILL.md": "74a872ce018ae11622651eb52dc2d23768d549214c9d4aca33ed33d0999e6ac5",
     "codex-plugins/grok-voice/skills/debug-voice/agents/openai.yaml": "6aee63f145afba0b0f6ddf799c9598a7a0ffd48edf78a31dac60c5bf2967e5ba",
+    "codex-plugins/morpho/.codex-plugin/plugin.json": "f62c983be1c7bf75cbc61871498d6f3481086fc3bf0362d526676eb88c25994f",
+    "codex-plugins/morpho/LICENSE": "00db03c726541a6da78c37b960f7e0c2d426f261873b8cfb6b375d0ac5226651",
+    "codex-plugins/morpho/plugin.json": "d15523fc00db5f9e4b298a65f395367e069eed2719138d78e3e72469499beb81",
+    "codex-plugins/morpho/skills/safe-transactions/LICENSE": "00db03c726541a6da78c37b960f7e0c2d426f261873b8cfb6b375d0ac5226651",
+    "codex-plugins/morpho/skills/safe-transactions/SKILL.md": "bb5ddea1ef0685abf5733010a001224a2087038bec16dd833c9c4b1e327923b8",
+    "codex-plugins/morpho/skills/safe-transactions/agents/openai.yaml": "fc79d2d8ce73fed34e6c628864e11ad1fc05e3786f0d87e8c516e5182e0c526b",
     "codex-plugins/orchestrate/.codex-plugin/plugin.json": "0397bc8954d0b90c46c219c0fffc879199c636bae24eb303afaf561efb6c5fc6",
     "codex-plugins/orchestrate/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex-plugins/orchestrate/plugin.json": "dae6bce3b2df7838175903a6c0c26bdce8875f0b2f1589ee91790698ad05ec60",
@@ -3807,9 +4005,15 @@
     "codex-plugins/origin-apps/skills/port-github-app-to-origin/SKILL.md": "866e60690cd2d005eaf95dbd1e51b039c46fee06d7f6850f0b8df18bb30d07ae",
     "codex-plugins/origin-apps/skills/port-github-app-to-origin/agents/openai.yaml": "60e325c7e301c1e0729570d123d9d575ce8b17859e4b36b8e932beedb10b4828",
     "codex-plugins/origin-apps/skills/port-github-app-to-origin/references/brief.md": "26e4e31ee476644cfb54ea84577bc7dc60f49a78c98c044278293914fe167734",
-    "codex-plugins/pstack/.codex-plugin/plugin.json": "2f6c89f5fe0bbc6b36497724fdc9cdda9ce57e18cc48f2d2e933e15fdaa141bd",
+    "codex-plugins/prosocial/.codex-plugin/plugin.json": "3e78361f7de37b3e3540ffa37ce5f00e39186fb532201a26af696167f5db0efb",
+    "codex-plugins/prosocial/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
+    "codex-plugins/prosocial/plugin.json": "451ec8fddf5856d01374020ed30553dd3aa96b8d4a097420d6eeaaedef2d1b4b",
+    "codex-plugins/prosocial/skills/personalize-with-prosocial/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
+    "codex-plugins/prosocial/skills/personalize-with-prosocial/SKILL.md": "7eb497c09c9ce1ae0e5e4b1c3d38dd3a12620e70fb27d2fc67f59486461fe506",
+    "codex-plugins/prosocial/skills/personalize-with-prosocial/agents/openai.yaml": "65db7c1eb5eb4fa779781765bf60dc97013d55084dcd4c56ac305ec3624e49ca",
+    "codex-plugins/pstack/.codex-plugin/plugin.json": "02845768800bc34544e2cd60517c0e1fc3c56d37aea69e5877aa8236d641dc22",
     "codex-plugins/pstack/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
-    "codex-plugins/pstack/plugin.json": "2b14bacfc1e60d3c51b4bca833de7311474bcda0dcff776238474b63185ed83d",
+    "codex-plugins/pstack/plugin.json": "e30435f8daab18b45efa7f4e136d7e6018ce72877c1c0a7395fac238de4ee690",
     "codex-plugins/pstack/skills/architect/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
     "codex-plugins/pstack/skills/architect/SKILL.md": "09825e7f7f6325ba341423b72c4dd1d928f7cecf74dc19782677f20f3f039d42",
     "codex-plugins/pstack/skills/architect/agents/openai.yaml": "b9c34394dc5069fbc4a9fdf3dd2c3cd51decbc8bf8a5e462bd15d51aa68524a9",
@@ -3895,7 +4099,7 @@
     "codex-plugins/pstack/skills/no-prose/agents/openai.yaml": "3957c1c453ab16f40dd750066e5c82a8f6e181b5e5c6c4014389a4c93260c4de",
     "codex-plugins/pstack/skills/no-prose/references/codex-adapter.md": "a803a373206a842bce342dea9d8688cd4817408dac2cc48fe5f94169ed9eb66c",
     "codex-plugins/pstack/skills/poteto-help/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
-    "codex-plugins/pstack/skills/poteto-help/SKILL.md": "54877eae62b7f9bc57c502e0738cd9396138ee0f441fcc03b3cea91c343ba4e8",
+    "codex-plugins/pstack/skills/poteto-help/SKILL.md": "ce5c6c5331e0637aebe123d50000b5978a58775c1d8dcf99184d576b283feac2",
     "codex-plugins/pstack/skills/poteto-help/agents/openai.yaml": "51b4e4b75c5f2f09ce927b8ef27731a3e768d700703f575cfef890e2a2c3848a",
     "codex-plugins/pstack/skills/poteto-help/references/codex-adapter.md": "a803a373206a842bce342dea9d8688cd4817408dac2cc48fe5f94169ed9eb66c",
     "codex-plugins/pstack/skills/poteto-help/references/cursor-agents/poteto-agent.md": "4c548184ec4ffc57697a01ce0c08d6f79005a6e669c7fb1e720106d13e53a8b1",
@@ -4610,6 +4814,30 @@
     "codex-plugins/ralph-loop/skills/ralph-loop-help/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex-plugins/ralph-loop/skills/ralph-loop-help/SKILL.md": "8d74b45eea2b871e5d1253c378e1fd9d3cc36c2a67278527cf8ca9877548f318",
     "codex-plugins/ralph-loop/skills/ralph-loop-help/agents/openai.yaml": "ab23da05235e4c0f4e3062d7df267d30dfdc51e1a438eda0c46b1090fd1a0813",
+    "codex-plugins/redocly/.codex-plugin/plugin.json": "46efb840ed8f1e635d22ccc698ab9de2e4b3afbb091ecad395f924fc72e16830",
+    "codex-plugins/redocly/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex-plugins/redocly/plugin.json": "aa6d872801e8ba1999c3fe77dbb2d0654f2f15ac67885c11b10eb964b1f19f7f",
+    "codex-plugins/redocly/skills/recheck-config/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex-plugins/redocly/skills/recheck-config/SKILL.md": "ecdc09889df2c82e5605b577466fb42b9c90ff4cb2a00a523cfd9eab2a08320f",
+    "codex-plugins/redocly/skills/recheck-config/agents/openai.yaml": "3960a28f8a0c9c66a591dae29f3ff1d4ba840b7e7c4d10c992f18c05d47d61c0",
+    "codex-plugins/redocly/skills/recheck-lint/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex-plugins/redocly/skills/recheck-lint/SKILL.md": "435814914a0f67e7a32b2f9b2f9bce5c8238cd5370430df4f5c81c534c415540",
+    "codex-plugins/redocly/skills/recheck-lint/agents/openai.yaml": "0c0fd869f2baa6b809551ed3d1a023c4ed58fd253b23304e672b766fbbea4917",
+    "codex-plugins/redocly/skills/redocly/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex-plugins/redocly/skills/redocly/SKILL.md": "0a4e0f299afa20a71cd1c2a4d44d76b3d97f9d900ca324ce020b2cda93bf2bf7",
+    "codex-plugins/redocly/skills/redocly/agents/openai.yaml": "1163aabf534ba0ff0ab95fdb35077a8f1d45938ea6ce252b3591fdca7fc7bea8",
+    "codex-plugins/redocly/skills/redocly-api-docs/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex-plugins/redocly/skills/redocly-api-docs/SKILL.md": "849fcd2eb0b42054c6491c98242aecc72a39c6d497ba4d088943cff2b97be87b",
+    "codex-plugins/redocly/skills/redocly-api-docs/agents/openai.yaml": "33a93f4c00520d0c57b742da89f6a988f52074e76768b6bbe6b0a35cd1142e32",
+    "codex-plugins/redocly/skills/redocly-authoring/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex-plugins/redocly/skills/redocly-authoring/SKILL.md": "8d495728cf674ea1b288b4213ecd6f6d778a22b061de679bbb9dca07f1187b0c",
+    "codex-plugins/redocly/skills/redocly-authoring/agents/openai.yaml": "e9923f38c4bf304dc2b773c60a6fce2183d2fc51b3d7981416779d921ab5e9ee",
+    "codex-plugins/redocly/skills/redocly-cli/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex-plugins/redocly/skills/redocly-cli/SKILL.md": "cf5b7ceeecb3078934169e8c68d281484b96a3fa009a8c04159b978f723a4b77",
+    "codex-plugins/redocly/skills/redocly-cli/agents/openai.yaml": "4a164c1524515bfbe7f1b9a5aa0542c3692c6df3a474332a96e41db5d5a46709",
+    "codex-plugins/redocly/skills/redocly-lint-rules/LICENSE": "3744455fb1c9ba94df1a8e4333c3dc0f32d6b9dfd35d16e9dc1e57e137965706",
+    "codex-plugins/redocly/skills/redocly-lint-rules/SKILL.md": "d4021084f74b6ef4065a6859818bda9d0dd28f20b5480cf1b187fc276bcd0d0d",
+    "codex-plugins/redocly/skills/redocly-lint-rules/agents/openai.yaml": "1a8c0588cceaf51fdbb418cda21dc96e799cd2a4e8c19f119b0e8e92314dcf74",
     "codex-plugins/tailscale/.codex-plugin/plugin.json": "1b60084a91079105f4237f2677cfb76e818df06684ee158a8d184118a8808aeb",
     "codex-plugins/tailscale/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "codex-plugins/tailscale/plugin.json": "a189e01f47d99c8df8bd1c37c806e46c12adbcb6e16c4115f5ea4230d4c1cece",
@@ -4656,11 +4884,11 @@
     "codex-plugins/thermos/skills/thermos/agents/openai.yaml": "b72273c45bfe48324bf87b54fc220b6c307f8ae9dbf65896e7c9fe4ec00a2163",
     "codex-plugins/thermos/skills/thermos/references/cursor-agents/thermo-nuclear-code-quality-review-subagent.md": "636800f1e5acf501f339779a8867b95d633396930b3356a2b0c9a0018343f02d",
     "codex-plugins/thermos/skills/thermos/references/cursor-agents/thermo-nuclear-review-subagent.md": "9dfa8ed88d1ea5d775edb5557b8a8ecfa9f2977b904c55c902b0ceb648b563d0",
-    "codex-plugins/x/.codex-plugin/plugin.json": "ae62fb785f1c71096a96256b1d9c55580afbb63ef520e6c9f43ad48f832adf5e",
+    "codex-plugins/x/.codex-plugin/plugin.json": "3d75262a2cffe23c4ad12e53a93e89c407e9ebbd1522a16c8a33e0a082d04070",
     "codex-plugins/x/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
-    "codex-plugins/x/plugin.json": "003fdff89945d205109f44a642a35e311ee002592d45034fe74680f01020034f",
+    "codex-plugins/x/plugin.json": "d549bd6c8602580b38d8c9cb9e9a16a3580799c066458710907993994043a6cf",
     "codex-plugins/x/skills/x-api-mcp-guide/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
-    "codex-plugins/x/skills/x-api-mcp-guide/SKILL.md": "c4fa46cbdcdea9ff0f45ef312e8ed030c08d1d692637b9acf08c5e08fbca86a3",
+    "codex-plugins/x/skills/x-api-mcp-guide/SKILL.md": "df81ce5a996fb464429b6c53ae9cfd76c4bd08e6bfb03425bc34b967b70e5867",
     "codex-plugins/x/skills/x-api-mcp-guide/agents/openai.yaml": "5ba931bbf9c1f3ccafc56564ee10dfdd510667041fa3e2d42caadf1c78f26ff0",
     "codex-plugins/x-money/.codex-plugin/plugin.json": "1b3f87109707e1f9a9417e03e3f9966d1aaa7203d400d17b52fcbf5229190a32",
     "codex-plugins/x-money/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",

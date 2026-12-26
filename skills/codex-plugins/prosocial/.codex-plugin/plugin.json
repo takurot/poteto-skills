@@ -1,0 +1,31 @@
+{
+  "name": "prosocial",
+  "version": "1.0.0+poteto.3ade740",
+  "description": "Check and rewrite messages for warmth and competence, audit first impressions, and pull people skills tactics.",
+  "author": {
+    "name": "Cursor"
+  },
+  "homepage": "https://app.tryprosocial.com",
+  "repository": "https://github.com/cursor/plugins",
+  "license": "MIT",
+  "keywords": [
+    "prosocial",
+    "science-of-people",
+    "people-skills",
+    "communication",
+    "coaching",
+    "writing-voice",
+    "first-impressions",
+    "conversation-starters",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "ProSocial",
+    "shortDescription": "Check and rewrite messages for warmth and competence, audit first impressions, and pull people...",
+    "longDescription": "Check and rewrite messages for warmth and competence, audit first impressions, and pull people skills tactics.",
+    "developerName": "Cursor",
+    "category": "Integrations",
+    "websiteURL": "https://app.tryprosocial.com"
+  }
+}

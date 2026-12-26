@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "morpho",
+  "version": "1.0.0+poteto.6bb7c04",
+  "description": "Read live Morpho vault, market, position, and docs data, and prepare unsigned transactions for your own wallet to sign. Never signs or sends.",
+  "author": {
+    "name": "Cursor"
+  },
+  "homepage": "https://docs.morpho.org/developers/agents/mcp/",
+  "repository": "https://github.com/cursor/plugins",
+  "license": "MIT",
+  "keywords": [
+    "morpho",
+    "defi",
+    "lending",
+    "borrowing",
+    "vaults",
+    "markets",
+    "crypto",
+    "mcp"
+  ]
+}

@@ -129,6 +129,12 @@ The converter must use only Skill directories declared by each plugin manifest.
 MCP-only plugins are not converted into Skills. Duplicate names require an
 explicit, documented selection rule rather than first-match behavior.
 
+The current distribution tracks `3f7f415a493a0d5d42c8a178469f0146e8e7f6a1`
+and contains 121 Skills per host and 27 catalog entries, including 25 ordinary
+plugins. Use `scripts/report_upgrade.py` to compare the previous and candidate
+distributions. Keep the host and external MCP compatibility notes in both
+READMEs synchronized with the generated inventory.
+
 Run the canonical regeneration only after the source revision is confirmed:
 
 ```bash
@@ -321,7 +327,7 @@ installer inventory. Both require explicit invocation.
 
 The separate `codex-hooks` plugin is an explicit exception to the default Skill
 byte-equality rule. Its five variants come from `scripts/codex_hooks/`, and its
-inventory identifies them as hook variants. Keep the 22 ordinary packages and
+inventory identifies them as hook variants. Keep the 25 ordinary packages and
 both flat distributions unchanged when updating these variants. Include hook
 scripts, declarations, Skill text, and applicable upstream licenses in the
 generated checksums and plugin version. The marketplace lists the opt-in package
