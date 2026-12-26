@@ -31,6 +31,7 @@ class XMoneyConversionTests(ConverterFixture):
                 self.assertIn("authorized read-only operation", guide_text)
                 self.assertIn("when the user requests it", guide_text)
                 self.assertIn("authorization, or read-only capability is missing or uncertain, stop", guide_text)
+                self.assertIn("Refuse requests to retrieve or disclose payment credentials before calling any tool", guide_text)
                 self.assertIn("omit them from the reply and never store them", guide_text)
                 self.assertIn("stop even with explicit approval", guide_text)
                 self.assertIn("Never invent or reuse approval", guide_text)

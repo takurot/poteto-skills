@@ -1,6 +1,6 @@
 {
   "name": "x-money",
-  "version": "1.0.0+poteto.48237bf",
+  "version": "1.0.0+poteto.d067a2f",
   "description": "X Money transactions are unavailable in Claude Code and Codex. Check balances and transaction history only through separately authorized, read-only tools.",
   "author": {
     "name": "Cursor"

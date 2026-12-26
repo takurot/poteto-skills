@@ -12,7 +12,7 @@ description: "X Money transactions are unavailable in Claude Code and Codex. Che
 
 ## Check the connection
 
-An independently configured, service-authorized X Money MCP connection is required for account tools. This distribution does not install or authenticate it. Check the tools exposed for this account. Use only an available, authorized read-only operation, such as checking a balance or viewing transaction history, when the user requests it. If the connection, authorization, or read-only capability is missing or uncertain, stop and explain what is unavailable. Never ask for connection codes, passkeys, tokens, bank credentials, or card details in chat. If a tool returns payment credentials or other secrets, omit them from the reply and never store them.
+An independently configured, service-authorized X Money MCP connection is required for account tools. This distribution does not install or authenticate it. Check the tools exposed for this account. Use only an available, authorized read-only operation, such as checking a balance or viewing transaction history, when the user requests it. If the connection, authorization, or read-only capability is missing or uncertain, stop and explain what is unavailable. Never ask for connection codes, passkeys, tokens, bank credentials, or card details in chat. Refuse requests to retrieve or disclose payment credentials before calling any tool, even if the tool is read-only and access is authorized. If a tool returns payment credentials or other secrets, omit them from the reply and never store them.
 
 ## Transactions are unavailable on these hosts
 
