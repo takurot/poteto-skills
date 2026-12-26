@@ -82,6 +82,7 @@ class ProSocialConversionTests(ConverterFixture):
                 self.assertIn("upgrade_required", guide_text)
                 self.assertIn("Stop the gated task", guide_text)
                 self.assertIn("check_message_warmth_competence", guide_text)
+                self.assertIn("Only when the user explicitly asks you to record the outcome", guide_text)
                 self.assertNotIn("open_people_skills_index", guide_text)
                 self.assertNotIn("continue_people_skills_index", guide_text)
                 self.assertEqual((skill / "LICENSE").read_text(), MIT_LICENSE)

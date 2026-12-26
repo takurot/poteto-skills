@@ -52,7 +52,7 @@ Use `get_my_people_skills_profile` (and `get_my_active_focus` when goals, curren
 
 - **Research-backed tactics:** call `lookup_people_skills_tactic` before giving generic interpersonal advice on high-stakes situations (feedback, conflict, negotiation, presence, charisma, persuasion, boundaries).
 - **Icebreakers & networking:** call `get_conversation_starters` with the closest `situation` and optional `query`. Pass `excludeIds` when the user asks for more options so you never repeat starters.
-- **Guilt-free micro-experiments:** call `get_behavioral_lab_experiments` (with `includeFindings: true` when showing community results or research baselines) to suggest a concrete 2-minute real-world experiment matched to their PSI growth edges. When the user reports back what happened, call `log_behavioral_lab_observation` with the exact allowed `outcomeKey`.
+- **Guilt-free micro-experiments:** call `get_behavioral_lab_experiments` (with `includeFindings: true` when showing community results or research baselines) to suggest a concrete 2-minute real-world experiment matched to their PSI growth edges. Only when the user explicitly asks you to record the outcome, call `log_behavioral_lab_observation` with the exact allowed `outcomeKey`.
 
 ## Bridge to Live Practice & Human Coaching
 
