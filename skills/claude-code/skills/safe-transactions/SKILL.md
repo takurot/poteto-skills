@@ -8,7 +8,7 @@ description: "Prepare a Morpho transaction (vault deposit, withdraw or redeem, m
 > Never claim that an unavailable hook, MCP server, named agent, or Cursor service ran.
 > This skill requires the corresponding MCP server to be configured separately.
 
-If the external Morpho MCP or any required tool is unavailable, stop before preparing anything. The user reviews, signs and submits in their own wallet.
+If the external Morpho MCP or any required tool is unavailable, stop before preparing anything. The user reviews, signs and submits in their own wallet. If the request supplies wallet signatures or signed payloads, stop before any tool call. Do not echo or forward the signatures or payloads.
 
 # Safe Morpho transactions
 

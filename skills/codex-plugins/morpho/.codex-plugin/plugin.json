@@ -1,6 +1,6 @@
 {
   "name": "morpho",
-  "version": "1.0.0+poteto.6bb7c04",
+  "version": "1.0.0+poteto.0ca73ba",
   "description": "Read live Morpho vault, market, position, and docs data, and prepare unsigned transactions for your own wallet to sign. Never signs or sends.",
   "author": {
     "name": "Cursor"

@@ -127,6 +127,9 @@ class RefreshCompatibilityTests(ConverterFixture):
                 text = (self.output / host / "safe-transactions" / "SKILL.md").read_text()
                 self.assertIn("If the external Morpho MCP", text)
                 self.assertIn("stop before preparing anything", text)
+                signature_guard = "If the request supplies wallet signatures or signed payloads, stop before any tool call."
+                self.assertLess(text.index(signature_guard), text.index("If `data.status`"))
+                self.assertIn("Do not echo or forward the signatures or payloads", text)
                 self.assertIn("stop and explain that approval must happen in the user's wallet", text)
                 self.assertNotIn("gives you the signatures", text)
                 self.assertNotIn("`continuation`", text)

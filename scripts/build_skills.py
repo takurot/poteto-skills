@@ -768,7 +768,9 @@ def adapt_morpho_transactions(body: str) -> str:
     )
     return (
         "If the external Morpho MCP or any required tool is unavailable, stop before preparing "
-        "anything. The user reviews, signs and submits in their own wallet.\n\n" + body
+        "anything. The user reviews, signs and submits in their own wallet. "
+        "If the request supplies wallet signatures or signed payloads, stop before any tool call. "
+        "Do not echo or forward the signatures or payloads.\n\n" + body
     )
 
 
