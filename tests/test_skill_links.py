@@ -12,8 +12,9 @@ from tests.test_converter import ConverterFixture
 
 ROOT = Path(__file__).resolve().parents[1]
 RELATIVE_LINK = re.compile(r"]\((\.{1,2}/[^)\s]+)")
-CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL)
-FENCE = re.compile(r"(?m)^ {0,3}(?:(`{3,})[^`\n]*|(~{3,})[^\n]*)$")
+CODE_SPAN = re.compile(
+    r"(?<![\\`])(?:\\\\)*(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL
+)
 FAKE_REVISION = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -25,18 +26,7 @@ def skill_roots() -> list[tuple[str, Path]]:
 
 
 def relative_links(text: str) -> Iterator[str]:
-    # Remove fenced code before matching spans, so an unmatched delimiter in an
-    # example cannot pair with one in the surrounding prose.
-    prose = []
-    cursor = 0
-    while opening := FENCE.search(text, cursor):
-        prose.append(text[cursor:opening.start()])
-        fence = opening[1] or opening[2]
-        closing = re.compile(rf"(?m)^ {{0,3}}{fence[0]}{{{len(fence)},}}[ \t]*$")
-        end = closing.search(text, opening.end())
-        cursor = end.end() if end else len(text)
-    prose.append(text[cursor:])
-    for paragraph in re.split(r"\n[ \t]*\n", "\n\n".join(prose)):
+    for paragraph in re.split(r"\n[ \t]*\n", text):
         rendered = CODE_SPAN.sub(" ", paragraph)
         for destination in RELATIVE_LINK.findall(rendered):
             yield unquote(urlsplit(destination).path)
@@ -81,6 +71,8 @@ class GeneratedLinkTests(unittest.TestCase):
                 '---\nname: guide\ndescription: "[example](./metadata.md)"\n---\n\n'
                 '`[guide](./missing.md)` and ``![placeholder](../outside.png)``\n\n'
                 '```md\n[example](./fenced.md)\n```\n\n'
+                '\\`[literal backticks](./escaped.md)\\`\n\n'
+                '- ```md\n  [nested example](./nested.md)\n  ```\n\n'
                 '[actual guide](./missing.md#section) and ![image](../outside.png)\n\n'
                 '[sibling](../sibling/present%20file.md?mode=full#intro)\n\n'
                 '![escape](./%2e%2e/outside.png) and ![symlink](./symlink.png)\n\n'
@@ -90,6 +82,7 @@ class GeneratedLinkTests(unittest.TestCase):
             self.assertEqual(
                 broken_relative_links(root, {"guide", "sibling"}),
                 [
+                    "guide/SKILL.md -> ./escaped.md",
                     "guide/SKILL.md -> ./missing.md",
                     "guide/SKILL.md -> ../outside.png",
                     "guide/SKILL.md -> ./../outside.png",
