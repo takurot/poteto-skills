@@ -1,20 +1,16 @@
 import json
-import re
 import tempfile
 import unittest
-from collections.abc import Iterator
 from pathlib import Path
 from unittest import mock
 from urllib.parse import unquote, urlsplit
+
+from markdown_it import MarkdownIt
 
 from scripts import build_skills
 from tests.test_converter import ConverterFixture
 
 ROOT = Path(__file__).resolve().parents[1]
-RELATIVE_LINK = re.compile(r"]\((\.{1,2}/[^)\s]+)")
-CODE_SPAN = re.compile(
-    r"(?<![\\`])(?:\\\\)*(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL
-)
 FAKE_REVISION = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -25,14 +21,8 @@ def skill_roots() -> list[tuple[str, Path]]:
     ]
 
 
-def relative_links(text: str) -> Iterator[str]:
-    for paragraph in re.split(r"\n[ \t]*\n", text):
-        rendered = CODE_SPAN.sub(" ", paragraph)
-        for destination in RELATIVE_LINK.findall(rendered):
-            yield unquote(urlsplit(destination).path)
-
-
 def broken_relative_links(root: Path, names: set[str]) -> list[str]:
+    markdown = MarkdownIt("commonmark")
     root = root.resolve()
     skill_dirs = {p for p in root.iterdir() if p.name in names and p.is_dir() and not p.is_symlink()}
     broken: list[str] = []
@@ -41,10 +31,15 @@ def broken_relative_links(root: Path, names: set[str]) -> list[str]:
             text = file.read_text(encoding="utf-8")
             if file == skill_dir / "SKILL.md":
                 _, text = build_skills.split_frontmatter(text, file)
-            for link in relative_links(text):
-                target = (file.parent / link).resolve()
-                if not target.exists() or not any(target.is_relative_to(p) for p in skill_dirs):
-                    broken.append(f"{file.relative_to(root)} -> {link}")
+            for block in markdown.parse(text):
+                for token in block.children or []:
+                    destination = token.attrs.get("href" if token.type == "link_open" else "src")
+                    if not isinstance(destination, str) or not destination.startswith(("./", "../")):
+                        continue
+                    link = unquote(urlsplit(destination).path)
+                    target = (file.parent / link).resolve()
+                    if not target.exists() or not any(target.is_relative_to(p) for p in skill_dirs):
+                        broken.append(f"{file.relative_to(root)} -> {link}")
     return broken
 
 
@@ -71,11 +66,13 @@ class GeneratedLinkTests(unittest.TestCase):
                 '---\nname: guide\ndescription: "[example](./metadata.md)"\n---\n\n'
                 '`[guide](./missing.md)` and ``![placeholder](../outside.png)``\n\n'
                 '```md\n[example](./fenced.md)\n```\n\n'
-                '\\`[literal backticks](./escaped.md)\\`\n\n'
-                '- ```md\n  [nested example](./nested.md)\n  ```\n\n'
-                '[actual guide](./missing.md#section) and ![image](../outside.png)\n\n'
+                '- ```md\n  Example:\n\n  [nested example](./nested.md)\n  ```\n\n'
+                '\\``code` [real](./escaped.md) `more`\n\n'
+                '[actual guide](./missing.md#section) and ![image][outside]\n\n'
                 '[sibling](../sibling/present%20file.md?mode=full#intro)\n\n'
                 '![escape](./%2e%2e/outside.png) and ![symlink](./symlink.png)\n\n'
+                '[parentheses](./missing_(draft).md)\n\n'
+                '[outside]: ../outside.png\n'
                 '[unused]: ./unused.md\n',
                 encoding="utf-8",
             )
@@ -87,6 +84,7 @@ class GeneratedLinkTests(unittest.TestCase):
                     "guide/SKILL.md -> ../outside.png",
                     "guide/SKILL.md -> ./../outside.png",
                     "guide/SKILL.md -> ./symlink.png",
+                    "guide/SKILL.md -> ./missing_(draft).md",
                 ],
             )
 

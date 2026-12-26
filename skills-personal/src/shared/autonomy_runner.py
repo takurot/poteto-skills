@@ -32,7 +32,11 @@ COMMANDS = {
 }
 SCRATCH = Path("/private/tmp")
 OUTPUT_LIMIT = 1024 * 1024
-PYYAML_VERSION = "6.0.3"
+GATE_DEPENDENCIES = (
+    ("PyYAML", "6.0.3", "yaml"),
+    ("markdown-it-py", "4.2.0", "markdown_it"),
+    ("mdurl", "0.1.2", "mdurl"),
+)
 BREW_DEPENDENCIES = ("mpdecimal", "openssl@3", "sqlite", "xz", "zstd")
 
 PROBE = """\
@@ -153,26 +157,25 @@ def profile(workspace: Path, scratch: Path, runtime_paths: tuple[Path, ...]) -> 
 """
 
 
-def provision_pyyaml(workspace: Path, scratch: Path) -> Path:
+def provision_gate_dependencies(workspace: Path, scratch: Path) -> Path:
     purelib = Path(sysconfig.get_path("purelib")).resolve()
     if purelib == workspace or workspace in purelib.parents:
-        raise IsolationUnavailable("PyYAML must come from the trusted launcher Python")
-    distributions = [
-        distribution for distribution in importlib.metadata.distributions(path=[str(purelib)])
-        if distribution.metadata.get("Name", "").lower() == "pyyaml"
-    ]
-    if len(distributions) != 1 or distributions[0].version != PYYAML_VERSION:
-        raise IsolationUnavailable(f"launcher Python requires PyYAML {PYYAML_VERSION}")
-    source = purelib / "yaml"
-    if source.is_symlink() or not (source / "__init__.py").is_file():
-        raise IsolationUnavailable("launcher PyYAML package is unavailable")
-    target = scratch / "dependencies" / "yaml"
-    target.mkdir(parents=True)
-    for filename in source.glob("*.py"):
-        if not stat.S_ISREG(filename.lstat().st_mode):
-            raise IsolationUnavailable("launcher PyYAML package contains a non-regular source")
-        shutil.copyfile(filename, target / filename.name)
-    return target.parent
+        raise IsolationUnavailable("gate dependencies must come from the trusted launcher Python")
+    target = scratch / "dependencies"
+    for name, version, package in GATE_DEPENDENCIES:
+        distributions = list(importlib.metadata.distributions(name=name, path=[str(purelib)]))
+        if len(distributions) != 1 or distributions[0].version != version:
+            raise IsolationUnavailable(f"launcher Python requires {name} {version}")
+        source = purelib / package
+        if source.is_symlink() or not (source / "__init__.py").is_file():
+            raise IsolationUnavailable(f"launcher {name} package is unavailable")
+        for filename in source.rglob("*.py"):
+            if not stat.S_ISREG(filename.lstat().st_mode):
+                raise IsolationUnavailable(f"launcher {name} package contains a non-regular source")
+            destination = target / package / filename.relative_to(source)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(filename, destination)
+    return target
 
 
 def bounded_output(process: subprocess.Popen, timeout: float) -> tuple[str, str]:
@@ -278,7 +281,7 @@ class Runner:
                     "TAKUROT_OFFLINE_GATE": "1",
                 }
                 if self.pyyaml:
-                    env["PYTHONPATH"] = str(provision_pyyaml(workspace, scratch))
+                    env["PYTHONPATH"] = str(provision_gate_dependencies(workspace, scratch))
                 command = [str(SANDBOX), "-p", profile(workspace, scratch, runtime_paths),
                            str(binary), *argv[1:]]
                 with subprocess.Popen(

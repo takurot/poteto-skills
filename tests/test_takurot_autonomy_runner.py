@@ -43,16 +43,17 @@ class RunnerIsolationTests(unittest.TestCase):
 
     def test_approved_python_dependency_runs_in_the_sandbox(self):
         try:
-            importlib.metadata.version("PyYAML")
+            for name in ("PyYAML", "markdown-it-py", "mdurl"):
+                importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:
-            self.skipTest("host Python needs the repository's PyYAML dependency")
+            self.skipTest("host Python needs the repository's validation dependencies")
         runner = Runner(pyyaml=True)
         if not runner.available():
             self.skipTest("repository gates require Homebrew Python 3.10 or newer")
         runner.probe()
         result = runner.run(self.workspace, [
             "python3", "-c", "import subprocess, sys, yaml; assert sys.version_info >= (3, 10); "
-                             "subprocess.run([sys.executable, '-c', 'import yaml'], check=True); "
+                             "subprocess.run([sys.executable, '-c', 'import yaml, markdown_it, mdurl'], check=True); "
                              "print(yaml.safe_load('key: value')['key'])",
         ])
         self.assertEqual(result.returncode, 0, result.stderr)
