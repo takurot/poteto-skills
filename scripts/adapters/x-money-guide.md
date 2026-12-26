@@ -1,5 +1,5 @@
 ---
-description: "X Money transactions are unavailable in Claude Code and Codex. Explain the approval boundary or use separately authorized, read-only account tools when available."
+description: "X Money transactions are unavailable in Claude Code and Codex. Check balances and transaction history only through separately authorized, read-only tools."
 ---
 
 # X Money guide

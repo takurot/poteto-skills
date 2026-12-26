@@ -1343,8 +1343,18 @@ def build(
                 }
             )
 
+        plugin_plans = codex_plugins.plan_plugins(skills, EXPERIMENTAL_SKILLS)
+        service_descriptions = {
+            skill.plugin_name: skill.description
+            for skill in skills
+            if (skill.plugin_name, skill.name) in SERVICE_GUIDES
+        }
+        for plan in plugin_plans:
+            if plan.name in service_descriptions:
+                plan.upstream["description"] = service_descriptions[plan.name]
+
         plugin_entries = codex_plugins.write_plugins(
-            codex_plugins.plan_plugins(skills, EXPERIMENTAL_SKILLS),
+            plugin_plans,
             temporary / "codex",
             temporary / codex_plugins.PLUGIN_DIRECTORY,
             UPSTREAM_REPOSITORY,
