@@ -1,0 +1,31 @@
+{
+  "name": "redocly",
+  "version": "1.0.0+poteto.80b7a7e",
+  "description": "Write, lint, and document APIs with Redocly. Skills for Redocly CLI, lint rules, and Redocly docs projects, plus live search across the Redocly docs.",
+  "author": {
+    "name": "Cursor"
+  },
+  "homepage": "https://redocly.com/docs",
+  "repository": "https://github.com/cursor/plugins",
+  "license": "MIT",
+  "keywords": [
+    "redocly",
+    "openapi",
+    "asyncapi",
+    "arazzo",
+    "api docs",
+    "lint",
+    "documentation",
+    "redocly cli",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Redocly",
+    "shortDescription": "Write, lint, and document APIs with Redocly.",
+    "longDescription": "Write, lint, and document APIs with Redocly. Skills for Redocly CLI, lint rules, and Redocly docs projects, plus live search across the Redocly docs.",
+    "developerName": "Cursor",
+    "category": "Integrations",
+    "websiteURL": "https://redocly.com/docs"
+  }
+}

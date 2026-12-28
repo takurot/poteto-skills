@@ -1,0 +1,3 @@
+interface:
+  display_name: "Recheck Lint"
+  short_description: "Use when you write or edit Markdown in a project whose..."

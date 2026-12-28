@@ -15,9 +15,9 @@ A distribution of Skills from the official [`cursor/plugins`](https://github.com
 - `scripts/build_skills.py` — Conversion script that regenerates the distributions from `ref/plugins`
 - `skills/manifest.json` — Manifest recording source paths, licenses, versions, compatibility notes, and generated-file checksums
 
-Only Skills declared by each Cursor plugin's `plugin.json` are converted. Plugins that contain only MCP configuration are not converted because they are not Skills. Two duplicate Skill pairs are consolidated by selecting either the more self-contained copy or the copy from the canonical plugin. The current source revision generates 112 Skills for each host.
+Only Skills declared by each Cursor plugin's `plugin.json` are converted. Plugins that contain only MCP configuration are not converted because they are not Skills. Two duplicate Skill pairs are consolidated by selecting either the more self-contained copy or the copy from the canonical plugin. The current source revision generates 121 Skills for each host.
 
-Both distributions include pstack 0.15.51. See the [pinned upstream source](https://github.com/cursor/plugins/tree/aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb/pstack).
+Both distributions include pstack 0.15.51. See the [pinned upstream source](https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack).
 
 ## Installation
 
@@ -59,7 +59,7 @@ You can also select individual Skills:
 Each `--skill` value must be a non-empty, exact Skill name. Repeat the option to
 select multiple Skills; omit it entirely to install all Skills.
 
-The default set currently installs 111 production-ready Skills. `docs-canvas` is
+The default set currently installs 120 Skills. `docs-canvas` is
 listed in `--list` but excluded because its upstream workflow is still a
 placeholder. To evaluate its host-specific fallback and bundled smoke artifact,
 select it explicitly with `--skill docs-canvas`; the installer prints an
@@ -99,7 +99,7 @@ Forced updates are staged on the destination filesystem. If activation fails or 
 
 ## Codex plugins
 
-The Codex Skills are also packaged as Codex plugins, one per upstream Cursor plugin (22 plugins, 111 Skills), and listed in `.agents/plugins/marketplace.json`. This is an alternative to `install.sh`.
+The Codex Skills are also packaged as Codex plugins, one per upstream Cursor plugin (25 plugins, 120 Skills), and listed in `.agents/plugins/marketplace.json`. This is an alternative to `install.sh`. The full catalog has 27 entries including `codex-hooks` and `takurot-stack`.
 
 ```bash
 codex plugin marketplace add takurot/poteto-skills
@@ -112,7 +112,7 @@ codex plugin add pstack@poteto-skills
 - Upstream plugins use `<upstream version>+poteto.<content hash>`, so changes to contents or executable flags install as a new version.
 - Do not install the same Skill with both `install.sh` and a plugin. The two copies share names and the plugin one is namespaced.
 - `dyl-stack` expects the `pstack` plugin, which it finds beside `setup-pstack`.
-- These 22 plugins have no hooks. `ralph-loop`, `advisor`, and `continual-learning` keep their manual fallbacks.
+- These 25 plugins have no hooks. `ralph-loop`, `advisor`, and `continual-learning` keep their manual fallbacks.
 - The experimental `docs-canvas` Skill is not packaged. Named Cursor subagents are not registered.
 
 ### Enable optional Codex hooks
@@ -299,6 +299,10 @@ Skill instructions and local resources can be converted, but Cursor-specific run
 - Skills that use Cursor Canvas include a fallback to a standalone HTML artifact when Canvas is unavailable.
 - Skills that use MCP require the corresponding MCP server to be configured separately in Claude Code or Codex.
 - X Money requires separate service authorization for any read-only account access. The converted guide disables transfers, payment requests and purchases on both hosts because their X Money approval route is unverified.
+- ProSocial requires separately configured MCP and member OAuth for the tools the host exposes. The PSI app panel is unavailable in these distributions. Use the official ProSocial app to check assessment availability.
+- Morpho requires the external MCP and stops if a required tool is unavailable. The Skill prepares unsigned calls, and the user reviews, signs, and submits in their own wallet.
+- X 2.11.4 documents `chatxdk` 0.8.4 or newer for the X Chat helper. For separately configured X MCP, use the documented `media` scope in place of `media.write`.
+- These compatibility checks cover generated Skills and synthetic scenarios. Live services, account authentication, PSI, transfers, payments, and wallet signatures were not exercised.
 - Skills that operate the Cursor SDK or Cursor Cloud Agents still require Cursor credentials and services.
 - Named Cursor subagents are not registered automatically. Their original definitions are bundled under `references/cursor-agents/` for use as prompts with an available general-purpose subagent.
 - pstack on Codex: every converted pstack Skill bundles `references/codex-adapter.md` (source: `scripts/adapters/pstack-codex.md`). It maps `Task` to `spawn_agent` (with `task_name`, and `fork_turns: "none"` for fresh-context workers) and `wait_agent`, `resume` to `followup_task`, `AskQuestion` to `request_user_input`, todo lists to `update_plan` when offered (else the reply), named subagents to a brief that embeds the bundled definition, and the current transcript to the `$CODEX_THREAD_ID` rollout file. Cursor Automations, `/loop`, and Cursor cloud agents are skipped with a one-line note instead of being reported as run. The tool names were checked against Codex CLI 0.169.0; the adapter tells the agent to follow the session's own tool schemas when they differ.

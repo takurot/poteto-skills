@@ -1,0 +1,3 @@
+interface:
+  display_name: "Redocly Cli"
+  short_description: "Redocly CLI for OpenAPI, AsyncAPI, Arazzo, and Overlay..."

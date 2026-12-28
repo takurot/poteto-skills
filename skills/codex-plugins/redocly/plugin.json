@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "redocly",
+  "version": "1.0.0+poteto.80b7a7e",
+  "description": "Write, lint, and document APIs with Redocly. Skills for Redocly CLI, lint rules, and Redocly docs projects, plus live search across the Redocly docs.",
+  "author": {
+    "name": "Cursor"
+  },
+  "homepage": "https://redocly.com/docs",
+  "repository": "https://github.com/cursor/plugins",
+  "license": "MIT",
+  "keywords": [
+    "redocly",
+    "openapi",
+    "asyncapi",
+    "arazzo",
+    "api docs",
+    "lint",
+    "documentation",
+    "redocly cli",
+    "mcp"
+  ]
+}

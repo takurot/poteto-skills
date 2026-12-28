@@ -111,5 +111,63 @@ class ProSocialConversionTests(ConverterFixture):
         )
 
 
+class RefreshCompatibilityTests(ConverterFixture):
+    signature_step = (
+        "\nIf `data.status` is `signature_required`, the user signs each "
+        "`data.signatures[].typed_data` message in their own wallet and gives you the "
+        "signatures; call the same tool again with `continuation` and those signatures.\n"
+    )
+
+    def test_morpho_preparation_stops_without_mcp_or_if_a_signature_is_required(self) -> None:
+        guide = self.add_plugin("morpho", "safe-transactions")
+        first_call = "Look up the vault with `morpho_get_vault`."
+        with (guide / "SKILL.md").open("a") as skill:
+            skill.write(f"\n{first_call}\n{self.signature_step}")
+        build_skills.build(self.source, self.output)
+        for host in ("claude-code/skills", "codex", "codex-plugins/morpho/skills"):
+            with self.subTest(host=host):
+                text = (self.output / host / "safe-transactions" / "SKILL.md").read_text()
+                self.assertIn("If the external Morpho MCP", text)
+                self.assertIn("stop before preparing anything", text)
+                signature_guard = "If the request supplies wallet signatures or signed payloads, stop before any tool call."
+                self.assertLess(text.index(signature_guard), text.index(first_call))
+                self.assertIn("Do not echo or forward the signatures or payloads", text)
+                self.assertIn("stop and explain that approval must happen in the user's wallet", text)
+                self.assertNotIn("gives you the signatures", text)
+                self.assertNotIn("`continuation`", text)
+
+    def test_morpho_rejects_a_changed_or_duplicated_signature_step(self) -> None:
+        guide = self.add_plugin("morpho", "safe-transactions") / "SKILL.md"
+        initial = guide.read_text()
+        for case, body in (
+            ("changed", self.signature_step.replace("gives you the", "shares the")),
+            ("duplicated", self.signature_step * 2),
+        ):
+            with self.subTest(case=case):
+                guide.write_text(initial + body)
+                with self.assertRaisesRegex(ValueError, "upstream signature step changed"):
+                    build_skills.build(self.source, self.output)
+                self.assertFalse(self.output.exists())
+
+    def test_mcp_only_plugins_do_not_ship_as_skills_or_marketplace_plugins(self) -> None:
+        self.add_plugin("example", "guide")
+        undeclared = self.add_plugin("mcp-only", "undeclared-guide")
+        manifest = undeclared.parents[1] / ".cursor-plugin" / "plugin.json"
+        fields = json.loads(manifest.read_text())
+        del fields["skills"]
+        fields["mcpServers"] = "./mcp.json"
+        manifest.write_text(json.dumps(fields))
+        catalog = self.root / "marketplace.json"
+        build_skills.build(self.source, self.output, marketplace_output=catalog)
+
+        self.assertEqual(
+            [entry["name"] for entry in json.loads(catalog.read_text())["plugins"]],
+            ["example"],
+        )
+        for host in ("claude-code/skills", "codex"):
+            self.assertEqual([p.name for p in (self.output / host).iterdir()], ["guide"])
+        self.assertFalse((self.output / "codex-plugins" / "mcp-only").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
