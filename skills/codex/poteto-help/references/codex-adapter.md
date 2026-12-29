@@ -24,7 +24,7 @@ When a pstack kickoff calls for `worker.md`, point the subagent's `message` to t
 | Cursor | Codex |
 | --- | --- |
 | `subagent_type: generalPurpose` | Omit it. `spawn_agent` starts the default agent. |
-| `poteto-agent`, `comment-sicko` | `spawn_agent` has no agent-type parameter in the checked schema, so spawn the default agent and paste the bundled definition into `message` as its instructions: `<skills>/poteto-mode/references/cursor-agents/poteto-agent.md` or `<skills>/no-comments/references/cursor-agents/comment-sicko.md`. Use a registered agent type only when your `spawn_agent` schema offers a parameter for it. |
+| `poteto-agent`, `comment-sicko` | `spawn_agent` has no agent-type parameter in the checked schema, so spawn the default agent and paste the Markdown body of the bundled definition into `message`: `<skills>/poteto-mode/references/cursor-agents/poteto-agent.md` or `<skills>/no-comments/references/cursor-agents/comment-sicko.md`. Use a registered agent type only when your `spawn_agent` schema offers a parameter for it. |
 | `readonly: true` | `spawn_agent` has no sandbox parameter. Write "do not edit files" in `message`, and check `git status` afterward. |
 | `readonly: false` | The default agent. |
 | `environment: "cloud"` | A separate `git worktree` that the worker uses. Name the branch or commit it checks out. |
@@ -36,19 +36,19 @@ When a pstack kickoff calls for `worker.md`, point the subagent's `message` to t
 
 ## Models
 
-| Cursor | Codex |
-| --- | --- |
-| A model slug such as `claude-opus-5-5-xhigh`, `grok-4.7-xhigh-fast`, or `gpt-*` | Pass `model` only when it is one of the overrides that the `spawn_agent` description lists. Otherwise omit `model` so the agent runs on the session model, and say so in one line. Never edit a suffix to build an identifier. |
-| The effort token in a slug, or a role value `<model> <effort>` | Pass the effort through `reasoning_effort` only when the description lists that effort for the model. Otherwise omit it and say so. Drop `-fast`. |
-| `auto` or `inherit-parent` | Omit `model`. |
-| The `pstack-models.mdc` rule, `~/.cursor/rules/pstack-models.mdc` | `~/.codex/pstack-models.md`. Codex does not load it. Read it yourself before choosing any model. If the file or the role's line is missing, use the skill's default and apply the model rows above. |
+Resolve a role immediately before spawning its subagent. Read the role's line in `~/.codex/pstack-models.md`. Codex does not load this file automatically. This policy takes precedence over model defaults in bundled Skills, playbooks, and agent definitions.
+
+- Missing file, missing role, `auto`, or `inherit-parent`: omit `model` and `reasoning_effort` and silently inherit the parent session.
+- Explicit model: pass the exact identifier when the current `spawn_agent` interface confirms support. For a separate effort, such as a role value `<model> <effort>`, pass `reasoning_effort` only when the interface confirms that model and effort combination. Do not derive an identifier or effort from a model suffix.
+- Unavailable explicit model: when the role is needed, report its name, the requested identifier, and why it is unavailable. For ordinary delegation, omit `model` and `reasoning_effort` to inherit the parent. If a model validation error prevented the agent from starting, retry ordinary delegation once with both fields omitted.
+- Cross-vendor judging: use the first explicitly configured, supported model whose vendor is confirmed to differ from the parent model's vendor. If a candidate is rejected, continue to the next eligible model. If no eligible model is available, report that the cross-vendor judge did not run.
 
 ## setup-pstack
 
 Follow its steps with these changes:
 
-- Detect. The detected models are the overrides, each with its efforts, that the `spawn_agent` description lists. If it lists none, ask the user to name identifiers they know work, or use `inherit-parent`. Never write an identifier you did not confirm.
-- Defaults. Map each default slug with the Models rows. A slug the host does not list becomes `inherit-parent`.
+- Detect. The detected models are the overrides, each with its efforts, that the `spawn_agent` description lists. Use `inherit-parent` when no override is confirmed.
+- Defaults. Use `inherit-parent` for new or unset roles.
 - Budget. Treat the budget as a target for `reasoning_effort`, not as text inside a model name. Choose only identifiers and efforts the host lists.
 - Write. Write `~/.codex/pstack-models.md` as plain Markdown with no frontmatter. Keep `# defaults: 3`, the `# budget` line, and one line per role from step 5. Overwrite the whole file. Say that Codex does not load it and that pstack skills read it when invoked. Do not put the role lines in `AGENTS.md`.
 

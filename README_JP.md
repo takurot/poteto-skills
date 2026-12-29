@@ -300,8 +300,9 @@ Skill の文章やローカルスクリプトは移植できますが、Cursor �
 - Cursor SDK や Cursor Cloud Agents を操作する Skill は、引き続き Cursor の認証情報とサービスを必要とします。
 - 固有名の subagent は自動登録しません。元の agent 定義を `references/cursor-agents/` に同梱しているので、利用可能な汎用 subagent へのプロンプトとして使います。
 - Codex 上の pstack: 変換済みの各 pstack Skill は `references/codex-adapter.md`(原本: `scripts/adapters/pstack-codex.md`)を同梱します。`Task` は `spawn_agent`(`task_name` を指定し、新しいコンテキストで動かす worker には `fork_turns: "none"`)と `wait_agent`、`resume` は `followup_task`、`AskQuestion` は `request_user_input`、todo リストは提供されていれば `update_plan`(なければ返信内)、名前付きサブエージェントは同梱定義を埋め込んだ brief、現在の transcript は `$CODEX_THREAD_ID` の rollout ファイルに対応づけます。Cursor Automations、`/loop`、Cursor クラウドエージェントは、実行したと報告せず 1 行の注記でスキップします。ツール名は Codex CLI 0.169.0 で確認したもので、セッションのツールスキーマが異なる場合はそちらに従うようアダプタが指示します。
-- upstream の次の2つの表現は、そのまま残しています。`no-prose` は `.cursor/rules/**` を列挙しますが、Claude Code の `.claude/rules/**` は含みません(Codex ではアダプタが rule ファイルを `AGENTS.md` に読み替えます)。Eval プレイブックは別ベンダーのジャッジを求め、実行だけを担うエージェントに Claude のモデル名を指定します。ホストが受理するモデルだけを使い、別ベンダーが使えない場合はジャッジを実行したと報告せず、その旨を述べてください。
-- `setup-pstack` はホスト別の共有 Markdown ファイルを書き込みます。ホスト自体が設定として自動読込するのではなく、変換済みの pstack Skills が呼び出し時に明示的に読み、そのホストが受理したモデル識別子だけを使用します。
+- Codex 版の `poteto-mode` の入口は、プロンプトの上限である 8,000 バイト以内に収めています。入口から同梱の原則一覧を参照し、作業に対応するプレイブックを読み込みます。
+- `setup-pstack` はホスト別の共有 Markdown ファイルを書き込みます。Codex 版の pstack Skills は、サブエージェントの起動直前に該当ロールを読みます。ファイルやロールが未設定の場合と、`auto` または `inherit-parent` の場合は、案内を出さずに親のモデルを継承します。明示指定したモデルが利用可能なら識別子をそのまま使います。利用できない場合は、そのロールを使うときに理由を伝え、通常の委任では親のモデルを継承します。別ベンダーのジャッジには、別ベンダーの利用可能なモデルの指定が必要です。
+- `no-prose` は `.cursor/rules/**` と `AGENTS.md` を列挙します。Claude Code で `.claude/rules/**` を調べる場合は、監査対象として指定できます。Codex ではアダプタがルールファイルを `AGENTS.md` に読み替えます。Claude Code 版の Eval プレイブックでは、実行だけを担うエージェントに upstream のモデル名を使用します。
 
 各 Skill の先頭にも、利用ホストで存在しない機能を実行済みと扱わないための互換性注記があります。個別の制約は `skills/manifest.json` で確認できます。
 

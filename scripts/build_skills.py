@@ -753,6 +753,61 @@ def uses_pstack_codex_adapter(skill: SourceSkill, target: str) -> bool:
     return target == "codex" and skill.plugin_name == PSTACK_PLUGIN
 
 
+def adapt_codex_pstack_models(skill_name: str, body: str) -> str:
+    def replace_line(prefix: str, instruction: str) -> str:
+        pattern = rf"^{re.escape(prefix)}[^\n]*"
+        rewritten, count = re.subn(pattern, lambda _: instruction, body, flags=re.MULTILINE)
+        if count != 1:
+            raise ValueError(f"{skill_name}: expected one upstream line starting with {prefix!r}")
+        return rewritten
+
+    if skill_name == "poteto-mode":
+        start = body.index("**Defaults for every `Task` call.**")
+        stop = body.index("You own every subagent's work.", start)
+        return body[:start] + (
+            "Use file pointers in worker briefs. Resolve the model when dispatching each role, "
+            "following the Codex adapter. A missing file, missing role, `auto`, or "
+            "`inherit-parent` silently inherits the session model.\n\n"
+            "Use `feature, refactoring`, `bug-fix`, `perf-issue`, or `hillclimb` for the "
+            "matching code playbook. Use `judgment and prose` for prose and judgment, and "
+            "`swarm workers` for mechanical edits and verification. Routed skills choose their "
+            "own roles.\n\n"
+        ) + body[stop:]
+    if skill_name == "swarm":
+        return replace_line(
+            "3. Pick the worker model from",
+            "3. Use the `swarm workers` line in `~/.codex/pstack-models.md` and apply the Codex "
+            "adapter's model rules when dispatching each worker. For a model race, name each arm's "
+            "explicit model up front. For inheritance omit `model`.",
+        )
+    if skill_name == "arena":
+        body = replace_line(
+            "3. Pick the runners from",
+            "3. Use the `arena runners` line in `~/.codex/pstack-models.md` with one seat per "
+            "entry. If the role is unset, use the parent model for three independent candidates. "
+            "Apply the Codex adapter's model rules per seat when dispatching. Distinguish "
+            "independent candidates on the same model from candidates on different models.",
+        )
+        return replace_line(
+            "After all Phase B candidates complete, spawn one readonly judge from",
+            "After all Phase B candidates complete, use the `arena cross-judge pool` line in "
+            "`~/.codex/pstack-models.md`. Spawn one readonly judge using the first explicitly "
+            "configured, supported model from a known different vendor than the parent's. "
+            "If a model is rejected, report the rejected override and try the next eligible "
+            "entry. If no eligible model works, report that the cross-judge was unavailable "
+            "and proceed to Phase D. When the judge runs, it scores each candidate by path "
+            "label on each rubric criterion and recommends a base.",
+        )
+    if skill_name == "poteto-help":
+        body = replace_required(
+            body, "every role uses its default model", "worker roles inherit the session model", skill_name
+        )
+        return replace_required(
+            body, "every role keeps its default model", "worker roles inherit the session model", skill_name
+        )
+    return body
+
+
 def adapt_morpho_transactions(body: str) -> str:
     upstream_signature_step = (
         "If `data.status` is `signature_required`, the user signs each "
@@ -869,6 +924,8 @@ def adapt_body(skill: SourceSkill, target: str) -> str:
     body = adapt_hookless_workflow(skill.name, body, host)
     body = adapt_pr_review_canvas(skill.name, body)
     body = adapt_pstack_config(skill.name, body, models_file)
+    if uses_pstack_codex_adapter(skill, target):
+        body = adapt_codex_pstack_models(skill.name, body)
     body = adapt_docs_canvas(skill.name, body, host)
     if (skill.plugin_name, skill.name) == ("morpho", "safe-transactions"):
         body = adapt_morpho_transactions(body)
@@ -1031,6 +1088,53 @@ def adapt_copied_resources(destination: Path, target: str) -> None:
             path.write_text(adapted, encoding="utf-8")
 
 
+def adapt_codex_poteto_resources(destination: Path) -> None:
+    agent = destination / "references" / "cursor-agents" / "poteto-agent.md"
+    if agent.is_file():
+        text = agent.read_text(encoding="utf-8")
+        text = replace_required(text, "model: claude-opus-5-5-xhigh-fast\n", "", agent.name)
+        text = replace_required(
+            text, "including its inline Principles index", "and its linked `principles.md`", agent.name
+        )
+        text = replace_required(
+            text, " Substituting `generalPurpose` skips that read and drifts.", "", agent.name
+        )
+        agent.write_text(text, encoding="utf-8")
+
+    for name, role in (
+        ("feature", "feature, refactoring"),
+        ("refactoring", "feature, refactoring"),
+        ("bug-fix", "bug-fix"),
+        ("perf-issue", "perf-issue"),
+        ("hillclimb", "hillclimb"),
+    ):
+        path = destination / "playbooks" / f"{name}.md"
+        if path.is_file():
+            old = f"your configured {name} model (default `claude-opus-5-5-xhigh-fast`)"
+            text = replace_required(path.read_text(encoding="utf-8"), old, f"the `{role}` role", path.name)
+            path.write_text(text, encoding="utf-8")
+
+    evaluation = destination / "playbooks" / "eval.md"
+    if evaluation.is_file():
+        text = replace_required(
+            evaluation.read_text(encoding="utf-8"),
+            "on different models per the **arena** skill's Phase B",
+            "per the **arena** skill's Phase B, using different models when configured and supported",
+            evaluation.name,
+        )
+        text = replace_required(
+            text, "runs on `claude-opus-5-5-medium-fast`", "inherits the session model", evaluation.name
+        )
+        text = replace_required(
+            text,
+            "(skip the judge when deterministic checks decide the outcome)",
+            "(skip the judge when deterministic checks decide the outcome or Phase C finds no "
+            "eligible model). Report the judge's absence when the rubric required one",
+            evaluation.name,
+        )
+        evaluation.write_text(text, encoding="utf-8")
+
+
 def copy_support_files(skill: SourceSkill, destination: Path, target: str) -> None:
     validate_support_tree(skill)
     for child in skill.source_file.parent.iterdir():
@@ -1059,6 +1163,8 @@ def copy_support_files(skill: SourceSkill, destination: Path, target: str) -> No
             encoding="utf-8",
         )
     if uses_pstack_codex_adapter(skill, target):
+        if skill.name in {"poteto-mode", "poteto-help"}:
+            adapt_codex_poteto_resources(destination)
         adapter = destination / PSTACK_CODEX_ADAPTER_REFERENCE
         adapter.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(PSTACK_CODEX_ADAPTER, adapter)
@@ -1110,6 +1216,24 @@ def short_description(description: str) -> str:
     return plain[:64]
 
 
+def write_codex_poteto_entrypoint(destination: Path) -> None:
+    path = destination / "SKILL.md"
+    text = path.read_text(encoding="utf-8")
+    start = text.index("\n## Principles\n")
+    stop = text.index("\n## Autonomy\n", start)
+    launcher = replace_required(
+        text[:start] + text[stop:],
+        "The Principles section below grounds every trigger.",
+        "Read [Principles](./principles.md) before choosing or applying any principle.",
+        "poteto-mode",
+    )
+    if len(launcher.encode("utf-8")) > 8_000:
+        raise ValueError("poteto-mode: Codex SKILL.md exceeds the 8,000-byte main prompt limit")
+    with (destination / "principles.md").open("x", encoding="utf-8") as reference:
+        reference.write(text[start:stop].strip() + "\n")
+    path.write_text(launcher, encoding="utf-8")
+
+
 def write_skill(
     skill: SourceSkill, target: str, destination: Path, revision: str | None = None
 ) -> None:
@@ -1144,6 +1268,8 @@ def write_skill(
     contents = "\n".join(frontmatter) + "\n\n" + adapt_body(skill, target)
     (destination / "SKILL.md").write_text(contents, encoding="utf-8")
     externalize_links(skill, destination, revision)
+    if uses_pstack_codex_adapter(skill, target) and skill.name == "poteto-mode":
+        write_codex_poteto_entrypoint(destination)
 
     if target == "codex":
         agent_dir = destination / "agents"
