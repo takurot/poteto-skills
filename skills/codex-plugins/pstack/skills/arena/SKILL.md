@@ -21,7 +21,7 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Use the `arena runners` line in `~/.codex/pstack-models.md` with one seat per entry. If the role is unset, use the parent model for three independent candidates. Apply the Codex adapter's model rules per seat when dispatching. Distinguish independent candidates on the same model from candidates on different models.
+3. Use the `arena runners` line in `~/.codex/pstack-models.md`. A configured list has one seat per entry. If the role is unset or its value is a standalone `auto` or `inherit-parent`, use the parent model for three independent candidates. Apply the Codex adapter's model rules per seat when dispatching. Distinguish independent candidates on the same model from candidates on different models.
 4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
 
 ## Phase B: Fan out

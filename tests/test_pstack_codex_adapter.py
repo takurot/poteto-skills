@@ -75,6 +75,9 @@ class PstackCodexAdapterTests(unittest.TestCase):
         self.assertNotIn("~/.cursor/plugins/", text)
         self.assertIn(".agents/skills/poteto-mode/SKILL.md", text)
         self.assertIn("~/.codex/skills/poteto-mode/SKILL.md", text)
+        self.assertIn("`principles.md` beside that file", text)
+        adapter = (ROOT / "skills" / "codex" / "poteto-mode" / ADAPTER).read_text()
+        self.assertIn("give `poteto-agent` the absolute path to `<skills>/poteto-mode/SKILL.md`", adapter)
 
     def test_poteto_entrypoint_fits_codex_and_loads_principles(self) -> None:
         codex = ROOT / "skills" / "codex" / "poteto-mode"
@@ -123,6 +126,15 @@ class PstackCodexAdapterTests(unittest.TestCase):
         self.assertIn("when the role is needed, report its name, the requested identifier", models)
         self.assertIn("retry ordinary delegation once with both fields omitted", models)
         self.assertIn("report that the cross-vendor judge did not run", models)
+
+    def test_standalone_inheritance_alias_keeps_the_default_panel_size(self) -> None:
+        root = ROOT / "skills" / "codex"
+        arena = (root / "arena" / "SKILL.md").read_text()
+        setup = (root / "setup-pstack" / "SKILL.md").read_text()
+        self.assertIn("a standalone `auto` or `inherit-parent`", arena)
+        self.assertIn("three independent candidates", arena)
+        self.assertIn("one seat per entry", arena)
+        self.assertIn("a standalone `auto` or `inherit-parent` keeps the default panel size", setup)
 
 
 if __name__ == "__main__":

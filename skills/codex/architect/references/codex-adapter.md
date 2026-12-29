@@ -24,7 +24,7 @@ When a pstack kickoff calls for `worker.md`, point the subagent's `message` to t
 | Cursor | Codex |
 | --- | --- |
 | `subagent_type: generalPurpose` | Omit it. `spawn_agent` starts the default agent. |
-| `poteto-agent`, `comment-sicko` | `spawn_agent` has no agent-type parameter in the checked schema, so spawn the default agent and paste the Markdown body of the bundled definition into `message`: `<skills>/poteto-mode/references/cursor-agents/poteto-agent.md` or `<skills>/no-comments/references/cursor-agents/comment-sicko.md`. Use a registered agent type only when your `spawn_agent` schema offers a parameter for it. |
+| `poteto-agent`, `comment-sicko` | `spawn_agent` has no agent-type parameter in the checked schema, so spawn the default agent and paste the Markdown body of the bundled definition into `message`: `<skills>/poteto-mode/references/cursor-agents/poteto-agent.md` or `<skills>/no-comments/references/cursor-agents/comment-sicko.md`. Also give `poteto-agent` the absolute path to `<skills>/poteto-mode/SKILL.md` in the installed package so it can read the adjacent `principles.md`. Use a registered agent type only when your `spawn_agent` schema offers a parameter for it. |
 | `readonly: true` | `spawn_agent` has no sandbox parameter. Write "do not edit files" in `message`, and check `git status` afterward. |
 | `readonly: false` | The default agent. |
 | `environment: "cloud"` | A separate `git worktree` that the worker uses. Name the branch or commit it checks out. |

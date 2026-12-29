@@ -783,8 +783,9 @@ def adapt_codex_pstack_models(skill_name: str, body: str) -> str:
     if skill_name == "arena":
         body = replace_line(
             "3. Pick the runners from",
-            "3. Use the `arena runners` line in `~/.codex/pstack-models.md` with one seat per "
-            "entry. If the role is unset, use the parent model for three independent candidates. "
+            "3. Use the `arena runners` line in `~/.codex/pstack-models.md`. A configured list has "
+            "one seat per entry. If the role is unset or its value is a standalone `auto` or "
+            "`inherit-parent`, use the parent model for three independent candidates. "
             "Apply the Codex adapter's model rules per seat when dispatching. Distinguish "
             "independent candidates on the same model from candidates on different models.",
         )
@@ -797,6 +798,16 @@ def adapt_codex_pstack_models(skill_name: str, body: str) -> str:
             "entry. If no eligible model works, report that the cross-judge was unavailable "
             "and proceed to Phase D. When the judge runs, it scores each candidate by path "
             "label on each rubric criterion and recommends a base.",
+        )
+    if skill_name == "setup-pstack":
+        return replace_required(
+            body,
+            "For panel roles (arena runners, interrogate reviewers) the value is a list, and one "
+            "subagent runs per entry, alias entries included, so the list length sets the count.",
+            "For panel roles (arena runners, interrogate reviewers), a standalone `auto` or "
+            "`inherit-parent` keeps the default panel size and uses the parent model for every seat. "
+            "A configured list sets the seat count, including entries that inherit.",
+            skill_name,
         )
     if skill_name == "poteto-help":
         body = replace_required(
@@ -1093,6 +1104,20 @@ def adapt_codex_poteto_resources(destination: Path) -> None:
     if agent.is_file():
         text = agent.read_text(encoding="utf-8")
         text = replace_required(text, "model: claude-opus-5-5-xhigh-fast\n", "", agent.name)
+        text = replace_required(
+            text,
+            "Read the `poteto-mode` skill's `SKILL.md` in full before doing any work, including its "
+            "inline Principles index. Use the absolute path your parent gave you.",
+            "Locate the `poteto-mode` skill's `SKILL.md` using the absolute path your parent gave you.",
+            agent.name,
+        )
+        text = replace_required(
+            text,
+            "If no such file exists, stop and tell your parent.",
+            "If no such file exists, stop and tell your parent. Before doing any work, read that "
+            "`SKILL.md` in full and read `principles.md` beside that file.",
+            agent.name,
+        )
         text = replace_required(
             text, "including its inline Principles index", "and its linked `principles.md`", agent.name
         )
