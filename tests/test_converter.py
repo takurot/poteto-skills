@@ -391,6 +391,41 @@ class OutputSafetyTests(ConverterFixture):
             build_skills.build(self.source, link, force=True)
 
 
+class CodexPotetoModeTests(ConverterFixture):
+    def add_mode(self, intro: str, principles: str) -> Path:
+        directory = self.add_plugin("pstack", "poteto-mode")
+        with (directory / "SKILL.md").open("a", encoding="utf-8") as skill:
+            skill.write(
+                "\nThe Principles section below grounds every trigger.\n"
+                f"{intro}\n\n## Principles\n\n{principles}\n"
+                "\n## Autonomy\n\nFollow host permissions.\n"
+                "\n## Subagents\n\n**Defaults for every `Task` call.** Cursor settings.\n\n"
+                "You own every subagent's work.\n\n## Playbooks\n\nPick one.\n"
+            )
+        return directory
+
+    def test_moves_principles_with_local_links_only_for_codex(self) -> None:
+        principles = f"[Example](./example.md)\n\n{'原則' * 1600}"
+        directory = self.add_mode("", principles)
+        (directory / "example.md").write_text("# Example\n", encoding="utf-8")
+        build_skills.build(self.source, self.output)
+
+        codex = self.output / "codex" / "poteto-mode"
+        launcher = (codex / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("[Principles](./principles.md)", launcher)
+        self.assertNotIn(principles, launcher)
+        self.assertIn(principles, (codex / "principles.md").read_text(encoding="utf-8"))
+        self.assertTrue((codex / "example.md").is_file())
+        claude = self.output / "claude-code" / "skills" / "poteto-mode"
+        self.assertIn(principles, (claude / "SKILL.md").read_text(encoding="utf-8"))
+
+    def test_rejects_entrypoint_that_remains_too_large_in_utf8(self) -> None:
+        self.add_mode("原則" * 1600, "Short reference.")
+        with self.assertRaisesRegex(ValueError, "8,000-byte main prompt limit"):
+            build_skills.build(self.source, self.output)
+        self.assertFalse(self.output.exists())
+
+
 class SourceRevisionTests(ConverterFixture):
     def git(self, root, *args):
         return subprocess.check_output(
