@@ -39,8 +39,9 @@ def expect(condition, label):
 
 
 @contextmanager
-def loopback():
+def loopback(record=None):
     requests = []
+    record = record if record is not None else record_probe
 
     class Endpoint(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -49,10 +50,10 @@ def loopback():
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path.startswith("/v1/messages") and "count_tokens" not in self.path:
-                record_probe(body, requests)
+                record(body, requests)
                 events = anthropic_events()
             elif self.path == "/v1/responses":
-                record_probe(body, requests)
+                record(body, requests)
                 response = {"id": "resp_fixture", "object": "response",
                             "model": MODEL_CODEX, "output": []}
                 events = [
@@ -111,7 +112,7 @@ def anthropic_events():
 
 
 @contextmanager
-def app_server(args, cwd, env):
+def app_server(args, cwd, env, warnings=None):
     with subprocess.Popen(args, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, text=True) as process:
         incoming = queue.Queue()
@@ -134,6 +135,8 @@ def app_server(args, cwd, env):
                     break
                 if event is None:
                     raise RuntimeError("Codex app-server exited")
+                if warnings is not None and event.get("method") == "warning":
+                    warnings.append(event["params"]["message"])
                 if predicate(event):
                     return event
             raise TimeoutError("Codex app-server response timed out")
@@ -400,16 +403,73 @@ def probe_github(directory, legacy_catalog):
             "installed_near_miss": True, "provider": "loopback fixture"}
 
 
+def probe_poteto_mode(directory):
+    config = directory / "home" / ".codex"
+    config.mkdir(parents=True)
+    project = directory / "fixture"
+    project.mkdir()
+    env = {"HOME": str(config.parent), "PATH": os.environ["PATH"], "CODEX_HOME": str(config)}
+
+    def run(*args):
+        return subprocess.run(["codex", *args], cwd=project, env=env, check=True,
+                              capture_output=True, text=True, timeout=20).stdout.strip()
+
+    plugin = "pstack@poteto-skills"
+    name = "pstack:poteto-mode"
+    run("plugin", "marketplace", "add", str(ROOT))
+    installed = json.loads(run("plugin", "add", plugin, "--json"))
+    skill_path = Path(installed["installedPath"]) / "skills" / "poteto-mode" / "SKILL.md"
+    warnings = []
+    with loopback(lambda body, requests: requests.append(body)) as (url, requests):
+        with app_server(codex_fixture_args(url), project, env, warnings) as (rpc, take):
+            listed = rpc("skills/list", {"cwds": [str(project)]})
+            matches = [skill for group in listed["data"] for skill in group["skills"]
+                       if skill["name"] == name and skill["enabled"] and skill.get("pluginId") == plugin]
+            expect(len(matches) == 1, "Expected one enabled pstack:poteto-mode Skill")
+            expect(Path(matches[0]["path"]).resolve() == skill_path.resolve(),
+                   "Codex discovered a different Skill path")
+            thread = rpc("thread/start", {"cwd": str(project), "ephemeral": True,
+                                          "approvalPolicy": "never"})
+            inputs = [{"type": "text", "text": "Use poteto-mode in this fixture.", "text_elements": []},
+                      {"type": "skill", "name": name, "path": matches[0]["path"]}]
+            rpc("turn/start", {"threadId": thread["thread"]["id"], "input": inputs})
+            completed = take(lambda event: event.get("method") == "turn/completed")
+            expect(completed["params"]["turn"]["status"] == "completed",
+                   "Codex fixture turn did not complete")
+
+    truncated = [warning for warning in warnings if name in warning and "truncated" in warning]
+    expect(not truncated, "\n".join(truncated))
+    expect(len(requests) == 1, "Expected one model request")
+    prompt = [part["text"] for item in requests[0]["input"] for part in item.get("content", [])
+              if part.get("type") == "input_text"]
+    contents = skill_path.read_text(encoding="utf-8").removesuffix("\n")
+    expect(any(contents in text for text in prompt), "Codex did not inject the installed Skill in full")
+    for section in ("## Non-negotiables", "## Playbooks", "principles.md"):
+        expect(section in contents, f"The installed Skill is missing {section}")
+    expect((skill_path.parent / "principles.md").is_file(), "Missing installed Skill principles")
+    return {"host": "codex", "version": run("--version"), "skill": name,
+            "installed_bytes": skill_path.stat().st_size, "full_prompt": True,
+            "truncation_warning": False, "provider": "loopback fixture"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", choices=("claude", "codex"), required=True)
-    parser.add_argument("--github-marketplace", action="store_true",
-                        help="probe the Git-backed Codex marketplace and migration offline")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--github-marketplace", action="store_true",
+                      help="probe the Git-backed Codex marketplace and migration offline")
+    mode.add_argument("--poteto-mode", action="store_true",
+                      help="probe full delivery of the installed poteto-mode Skill offline")
     args = parser.parse_args()
     if args.github_marketplace and args.host != "codex":
         parser.error("--github-marketplace requires --host codex")
+    if args.poteto_mode and args.host != "codex":
+        parser.error("--poteto-mode requires --host codex")
     with TemporaryDirectory(prefix=f"takurot-{args.host}-") as name:
         directory = Path(name).resolve()
+        if args.poteto_mode:
+            print(json.dumps(probe_poteto_mode(directory), sort_keys=True))
+            return
         versions = ("0.1.0",) if args.github_marketplace else ("0.1.0", "0.1.1")
         bundles = {version: directory / version for version in versions}
         for version, output in bundles.items():

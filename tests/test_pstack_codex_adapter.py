@@ -75,6 +75,66 @@ class PstackCodexAdapterTests(unittest.TestCase):
         self.assertNotIn("~/.cursor/plugins/", text)
         self.assertIn(".agents/skills/poteto-mode/SKILL.md", text)
         self.assertIn("~/.codex/skills/poteto-mode/SKILL.md", text)
+        self.assertIn("`principles.md` beside that file", text)
+        adapter = (ROOT / "skills" / "codex" / "poteto-mode" / ADAPTER).read_text()
+        self.assertIn("give `poteto-agent` the absolute path to `<skills>/poteto-mode/SKILL.md`", adapter)
+
+    def test_poteto_entrypoint_fits_codex_and_loads_principles(self) -> None:
+        codex = ROOT / "skills" / "codex" / "poteto-mode"
+        plugin = ROOT / "skills" / "codex-plugins" / "pstack" / "skills" / "poteto-mode"
+        claude = ROOT / "skills" / "claude-code" / "skills" / "poteto-mode"
+        for root in (codex, plugin):
+            with self.subTest(root=root):
+                prompt = (root / "SKILL.md").read_bytes()
+                self.assertLessEqual(len(prompt), 8_000)
+                self.assertIn(b"[Principles](./principles.md)", prompt)
+                self.assertIn(b"## Subagents", prompt)
+                self.assertIn(b"## Playbooks", prompt)
+                self.assertNotIn(b"## Principles\n", prompt)
+                self.assertIn("**Fix Root Causes.**", (root / "principles.md").read_text())
+        self.assertIn("## Principles\n", (claude / "SKILL.md").read_text())
+        self.assertFalse((claude / "principles.md").exists())
+
+    def test_codex_dispatch_instructions_have_no_cursor_model_defaults(self) -> None:
+        root = ROOT / "skills" / "codex"
+        poteto = root / "poteto-mode"
+        dispatch_files = [
+            poteto / "SKILL.md",
+            *sorted((poteto / "playbooks").glob("*.md")),
+            (poteto / "references" / "cursor-agents" / "poteto-agent.md"),
+            *(root / name / "SKILL.md" for name in ("arena", "interrogate", "swarm")),
+        ]
+        for path in dispatch_files:
+            with self.subTest(path=path.relative_to(root)):
+                text = path.read_text()
+                self.assertNotRegex(text, r"\b(?:claude-(?:opus|fable)|gemini-\d|grok-\d)[\w.-]*")
+                self.assertNotRegex(text, r"(?:nearest|closest) valid slug")
+        self.assertIn("`bug-fix`", (poteto / "playbooks" / "bug-fix.md").read_text())
+        self.assertIn("`arena cross-judge pool`", (root / "arena" / "SKILL.md").read_text())
+        self.assertIn("`interrogate reviewers`", (root / "interrogate" / "SKILL.md").read_text())
+
+    def test_dispatch_policy_distinguishes_inheritance_and_rejected_overrides(self) -> None:
+        adapter = ROOT / "skills" / "codex" / "poteto-mode" / ADAPTER
+        models = adapter.read_text().split("## Models\n", 1)[1].split("## setup-pstack\n", 1)[0]
+        self.assertIn("Resolve a role immediately before spawning", models)
+        self.assertIn(
+            "Missing file, missing role, `auto`, or `inherit-parent`: omit `model` and "
+            "`reasoning_effort` and silently inherit the parent session.",
+            models,
+        )
+        self.assertIn("pass the exact identifier when the current `spawn_agent` interface confirms support", models)
+        self.assertIn("when the role is needed, report its name, the requested identifier", models)
+        self.assertIn("retry ordinary delegation once with both fields omitted", models)
+        self.assertIn("report that the cross-vendor judge did not run", models)
+
+    def test_standalone_inheritance_alias_keeps_the_default_panel_size(self) -> None:
+        root = ROOT / "skills" / "codex"
+        arena = (root / "arena" / "SKILL.md").read_text()
+        setup = (root / "setup-pstack" / "SKILL.md").read_text()
+        self.assertIn("a standalone `auto` or `inherit-parent`", arena)
+        self.assertIn("three independent candidates", arena)
+        self.assertIn("one seat per entry", arena)
+        self.assertIn("a standalone `auto` or `inherit-parent` keeps the default panel size", setup)
 
 
 if __name__ == "__main__":
