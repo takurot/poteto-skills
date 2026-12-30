@@ -1478,6 +1478,7 @@ def build(
     marketplace_output: Path | None = None,
     *,
     include_personal: bool = False,
+    include_noodle: bool = False,
 ) -> None:
     source = source.resolve()
     if output.is_symlink():
@@ -1543,6 +1544,10 @@ def build(
         if include_personal:
             plugin_entries.append(codex_plugins.write_personal_plugin(
                 temporary / codex_plugins.PLUGIN_DIRECTORY, ROOT / "skills-personal/build.py"
+            ))
+        if include_noodle:
+            plugin_entries.append(codex_plugins.write_noodle_plugin(
+                temporary / codex_plugins.PLUGIN_DIRECTORY, ROOT / "LICENSE"
             ))
 
         claude_manifest_dir = temporary / "claude-code" / ".claude-plugin"
@@ -1619,7 +1624,7 @@ def main() -> None:
         marketplace = DEFAULT_MARKETPLACE
     try:
         build(args.source, args.output, force=args.force, marketplace_output=marketplace,
-              include_personal=True)
+              include_personal=True, include_noodle=True)
     except ValueError as error:
         parser.error(str(error))
 

@@ -130,7 +130,7 @@ MCP-only plugins are not converted into Skills. Duplicate names require an
 explicit, documented selection rule rather than first-match behavior.
 
 The current distribution tracks `3f7f415a493a0d5d42c8a178469f0146e8e7f6a1`
-and contains 121 Skills per host and 27 catalog entries, including 25 ordinary
+and contains 121 Skills per host and 28 catalog entries, including 25 ordinary
 plugins. Use `scripts/report_upgrade.py` to compare the previous and candidate
 distributions. Keep the host and external MCP compatibility notes in both
 READMEs synchronized with the generated inventory.
@@ -324,6 +324,14 @@ The `takurot-stack` personal variant packages the two authored development
 Skills from `skills-personal/src/`. It is listed in the shared Codex marketplace.
 Its Skills are excluded from the flat vendor distributions and default
 installer inventory. Both require explicit invocation.
+
+The `noodle` variant packages one explicit-only Codex skill and the local
+project helper from `skills-personal/src/noodle/`. Scheduler and worker
+templates are package resources. The runtime accepts the pinned executable
+built by `scripts/build_noodle.py`. Review changes to that pin with the fake,
+native sandbox, recovery, and installed live probes before updating the
+supported digest. Run `python3 -B -m tests.noodle_host_probe <staged-catalog>`
+to verify installed explicit invocation.
 
 The separate `codex-hooks` plugin is an explicit exception to the default Skill
 byte-equality rule. Its five variants come from `scripts/codex_hooks/`, and its

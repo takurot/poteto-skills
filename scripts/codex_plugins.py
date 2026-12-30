@@ -12,6 +12,10 @@ from pathlib import Path
 from stat import S_IXUSR
 from tempfile import TemporaryDirectory
 from typing import Iterable, Protocol
+from urllib.parse import unquote, urlsplit
+
+import yaml
+from markdown_it import MarkdownIt
 
 PLUGIN_DIRECTORY = "codex-plugins"
 MARKETPLACE_NAME = "poteto-skills"
@@ -208,6 +212,126 @@ def write_personal_plugin(destination: Path, builder: Path) -> dict[str, object]
     }
 
 
+NOODLE_SOURCE = Path(__file__).resolve().parents[1] / "skills-personal/src/noodle"
+NOODLE_REPOSITORY = "https://github.com/takurot/poteto-skills"
+NOODLE_POLICY = "policy:\n  allow_implicit_invocation: false\n"
+NOODLE_UPSTREAM = {
+    "version": "0.1.0",
+    "displayName": "Noodle",
+    "description": "Set up and operate a local Noodle project in Codex.",
+}
+NOODLE_FILES = {
+    "SKILL.md": "skills/noodle/SKILL.md",
+    "scripts/noodle_project.py": "scripts/noodle_project.py",
+    "templates/backlog.py": "templates/backlog.py",
+    **{
+        f"templates/{name}/SKILL.md": f"templates/{name}/SKILL.md"
+        for name in ("execute", "schedule", "todo")
+    },
+}
+NOODLE_POLICY_PATH = "skills/noodle/agents/openai.yaml"
+
+
+def noodle_plan(license_file: Path) -> PluginPlan:
+    return PluginPlan("noodle", NOODLE_UPSTREAM, ("noodle",), license_file)
+
+
+def noodle_contents(root: Path) -> list[Path]:
+    return [root / name for name in sorted([*NOODLE_FILES.values(), NOODLE_POLICY_PATH, "LICENSE"])]
+
+
+def verify_noodle_markdown(root: Path, files: list[Path]) -> None:
+    skill = root / "skills/noodle/SKILL.md"
+    markdown = MarkdownIt("commonmark")
+    for file in files:
+        if file.suffix != ".md":
+            continue
+        text = file.read_text(encoding="utf-8")
+        if file == skill:
+            frontmatter = re.match(r"\A---\n(.*?)^---(?:\n|$)", text, re.DOTALL | re.MULTILINE)
+            if frontmatter is None:
+                raise ValueError(f"{file}: invalid Noodle skill frontmatter")
+            try:
+                fields = yaml.safe_load(frontmatter[1])
+            except yaml.YAMLError as error:
+                raise ValueError(f"{file}: invalid Noodle skill frontmatter") from error
+            if (not isinstance(fields, dict) or fields.get("name") != "noodle" or
+                    not isinstance(fields.get("description"), str) or not fields["description"].strip()
+                    or fields.get("disable-model-invocation") is not True):
+                raise ValueError(f"{file}: Noodle skill must be explicit-only")
+            text = text[frontmatter.end():]
+        for block in markdown.parse(text):
+            for token in block.children or []:
+                if token.type not in {"link_open", "image"}:
+                    continue
+                target = token.attrGet("href" if token.type == "link_open" else "src")
+                if not target:
+                    continue
+                url = urlsplit(target)
+                if url.scheme in {"http", "https"} or not url.scheme and not url.path and not url.netloc:
+                    continue
+                path = Path(unquote(url.path))
+                resolved = (file.parent / path).resolve()
+                if url.scheme or url.netloc or path.is_absolute() or not resolved.is_relative_to(root):
+                    raise ValueError(f"{file}: escaping Noodle reference {target!r}")
+                if resolved not in files:
+                    raise ValueError(f"{file}: missing Noodle reference {target!r}")
+
+
+def write_noodle_plugin(destination: Path, license_file: Path) -> dict[str, object]:
+    root = destination / "noodle"
+    if root.exists():
+        raise ValueError("Noodle plugin name conflicts with a generated plugin")
+    source_root = NOODLE_SOURCE.absolute()
+    symlink = next((part for part in (source_root, *source_root.parents) if part.is_symlink()), None)
+    if symlink is not None:
+        raise ValueError(f"Noodle package contains a symlink: {symlink}")
+    for name in NOODLE_FILES:
+        source = source_root / name
+        if source.resolve() != source:
+            raise ValueError(f"Noodle package contains a symlink: {source}")
+        if not source.is_file():
+            raise ValueError(f"missing Noodle package file: {source}")
+    for name, relative in NOODLE_FILES.items():
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_root / name, target)
+    policy = root / NOODLE_POLICY_PATH
+    policy.parent.mkdir()
+    policy.write_text(NOODLE_POLICY, encoding="utf-8")
+    shutil.copy2(license_file, root / "LICENSE")
+    files = noodle_contents(root)
+    version = plugin_version(NOODLE_UPSTREAM, tree_digest(files, root))
+    _, compat = manifests(noodle_plan(license_file), version, NOODLE_REPOSITORY)
+    write_json(root / ".codex-plugin/plugin.json", compat)
+    return {
+        "name": "noodle",
+        "variant": "noodle",
+        "version": version,
+        "category": compat["interface"]["category"],
+        "skills": ["noodle"],
+    }
+
+
+def verify_noodle_plugin(root: Path, entry: dict[str, object]) -> None:
+    if entry.get("name") != "noodle" or entry.get("skills") != ["noodle"]:
+        raise ValueError("unsupported Noodle plugin inventory")
+    root = root.resolve()
+    files = noodle_contents(root)
+    expected = {path.relative_to(root).as_posix() for path in files}
+    if set(directory_files(root)) != expected | {".codex-plugin/plugin.json"}:
+        raise ValueError(f"{root}: missing or undeclared Noodle package files")
+    if (root / NOODLE_POLICY_PATH).read_text(encoding="utf-8") != NOODLE_POLICY:
+        raise ValueError(f"{root}: Noodle skill must be explicit-only")
+    verify_noodle_markdown(root, files)
+    version = plugin_version(NOODLE_UPSTREAM, tree_digest(files, root))
+    if entry.get("version") != version:
+        raise ValueError(f"{root}: Noodle version does not match package contents")
+    _, manifest = manifests(noodle_plan(root / "LICENSE"), version, NOODLE_REPOSITORY)
+    if json.loads((root / ".codex-plugin/plugin.json").read_text(encoding="utf-8")) != manifest:
+        raise ValueError(f"{root}: unrecognized Noodle plugin metadata")
+
+
 def marketplace_document(entries: list[dict[str, object]]) -> dict[str, object]:
     return {
         "name": MARKETPLACE_NAME,
@@ -250,7 +374,7 @@ def verify_plugins(output: Path, entries: object) -> None:
             raise ValueError(f"{output}: unsafe Codex plugin name")
         root = output / PLUGIN_DIRECTORY / name
         variant = entry.get("variant", "default")
-        if variant not in ("default", "hooks", "personal"):
+        if variant not in ("default", "hooks", "personal", "noodle"):
             raise ValueError(f"{root}: unsupported plugin variant")
         manifests_to_check = [root / ".codex-plugin" / "plugin.json"]
         if variant == "default":
@@ -266,6 +390,9 @@ def verify_plugins(output: Path, entries: object) -> None:
             raise ValueError(f"{root}: skill set differs from the plugin inventory")
         if variant == "hooks":
             verify_hook_plugin(root, entry, output)
+            continue
+        if variant == "noodle":
+            verify_noodle_plugin(root, entry)
             continue
         if variant == "personal":
             provenance = root / "PROVENANCE.json"

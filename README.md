@@ -99,7 +99,7 @@ Forced updates are staged on the destination filesystem. If activation fails or 
 
 ## Codex plugins
 
-The Codex Skills are also packaged as Codex plugins, one per upstream Cursor plugin (25 plugins, 120 Skills), and listed in `.agents/plugins/marketplace.json`. This is an alternative to `install.sh`. The full catalog has 27 entries including `codex-hooks` and `takurot-stack`.
+The Codex Skills are also packaged as Codex plugins, one per upstream Cursor plugin (25 plugins, 120 Skills), and listed in `.agents/plugins/marketplace.json`. This is an alternative to `install.sh`. The full catalog has 28 entries including `codex-hooks`, `takurot-stack`, and `noodle`.
 
 ```bash
 codex plugin marketplace add takurot/poteto-skills
@@ -136,6 +136,57 @@ Invoke `$codex-hooks:ralph-loop`, `$codex-hooks:advisor`, or `$codex-hooks:conti
 State stays under the project's `.poteto-hooks/`, separated by session identity. Do not commit that state. Activation requires the host's `CODEX_THREAD_ID`. Ralph has priority over advisor, followed by continual learning. The latter two do not issue reminders on hook-generated continuations. Hook trust, plugin installation, and feature activation are separate steps.
 
 Remove the plugin with `codex plugin remove codex-hooks@poteto-skills`. This removes its executable hooks, while project state remains available for inspection.
+
+## Local Noodle for Codex
+
+The optional `noodle@poteto-skills` plugin supports macOS arm64, Codex
+CLI 0.180.0, Python 3.12 or later, and the poteto-skills patched build of
+Noodle v0.1.5. Build the distribution with Go 1.27.5 from the
+[pinned source and patch](docs/evidence/issue-85-local-noodle.md). The build
+requires a local checkout and a populated Go module cache. You can populate
+the cache with `go mod download` from the pinned checkout before running the
+offline builder.
+
+```sh
+python3 -B scripts/build_noodle.py --source "$noodle_source" --go "$go_binary" --module-cache "$go_module_cache" --output "$distribution"
+codex plugin marketplace add /absolute/path/to/poteto-skills
+codex plugin add noodle@poteto-skills
+```
+
+Use absolute paths. Choose a new directory for `$distribution`. Then select
+`$noodle:noodle` explicitly. Set `helper` to the installed plugin's
+`scripts/noodle_project.py`, `codex_dir` to the directory containing Codex
+and its companion executables, and `worker_home` to an isolated Codex home
+with an authorized login and a regular `config.toml`. Keep that home outside
+the project, your usual home, and the installed plugin. The helper uses the
+login already present there.
+
+Run these commands from the primary checkout on the integration branch.
+
+```sh
+python3 -IB "$helper" init --codex-dir "$codex_dir"
+python3 -IB "$helper" add task-1 "Describe the task and its verification"
+python3 -IB "$helper" doctor --noodle "$distribution/noodle" --codex-home "$worker_home"
+python3 -IB "$helper" start --noodle "$distribution/noodle" --codex-home "$worker_home"
+```
+
+Use Ctrl-C to stop. From another terminal, run `python3 -IB "$helper" status`
+to see pending reviews. Inspect the worker branch in its linked worktree.
+Commit any intended changes to tracked project configuration before approval.
+After reviewing the exact commit, the human can run
+`python3 -IB "$helper" approve task-1 "$reviewed_commit"`. Noodle verifies the
+approved commit and target, fast-forwards the integration branch, and cleans up
+the worktree. The HTTP control server is disabled for this integration.
+If approval is rejected, resolve the cause and use `approve --retry` with
+the same task ID and reviewed commit.
+Reuse the same task ID when
+retrying registration. Project settings are in `.noodle.toml` and local
+backlog and review state are under `.noodle/`.
+
+Use `$pstack:poteto-mode` to plan and review in the parent session. Noodle
+runs the worker in a separate Codex session. See the
+[installed integration verification](docs/evidence/issue-88-installed.md)
+and [sandbox and recovery checks](docs/evidence/issue-85-local-noodle.md).
 
 ## Development mode `takurot-mode`
 

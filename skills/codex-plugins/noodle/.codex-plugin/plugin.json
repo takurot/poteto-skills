@@ -1,0 +1,21 @@
+{
+  "name": "noodle",
+  "version": "0.1.0+poteto.9a584b0",
+  "description": "Set up and operate a local Noodle project in Codex.",
+  "author": {
+    "name": "poteto-skills contributors"
+  },
+  "homepage": "https://github.com/takurot/poteto-skills",
+  "repository": "https://github.com/takurot/poteto-skills",
+  "license": "MIT",
+  "keywords": [],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Noodle",
+    "shortDescription": "Set up and operate a local Noodle project in Codex.",
+    "longDescription": "Set up and operate a local Noodle project in Codex.",
+    "developerName": "poteto-skills contributors",
+    "category": "Developer Tools",
+    "websiteURL": "https://github.com/takurot/poteto-skills"
+  }
+}
