@@ -97,7 +97,8 @@ class DelegationTests(unittest.TestCase):
         self.register()
         active = self.authority.with_name("active-authority")
         active.mkdir(mode=0o700)
-        broker.save(self.runtime / "delegated-mode", {"id": "new", "authority": str(active)})
+        broker.save(self.runtime / "delegated-mode", {"id": "b" * 64, "authority": str(active),
+                                                       "adapter_digest": "c" * 64})
         with self.assertRaisesRegex(ValueError, "active delegation"):
             broker.revoke(self.authority, self.project)
         self.assertFalse(broker.read(self.authority / "lease.json")["revoked"])
@@ -110,9 +111,12 @@ class DelegationTests(unittest.TestCase):
 
     def test_emergency_revocation_survives_a_truncated_marker(self):
         self.register()
-        (self.runtime / "delegated-mode").write_text("{")
-        broker.revoke(self.authority, self.project)
-        self.assertTrue(broker.read(self.authority / "lease.json")["revoked"])
+        for malformed in ("{", "{}", "[]", '{"id": 1}'):
+            with self.subTest(malformed=malformed):
+                broker.save(self.authority / "lease.json", self.lease)
+                (self.runtime / "delegated-mode").write_text(malformed)
+                broker.revoke(self.authority, self.project)
+                self.assertTrue(broker.read(self.authority / "lease.json")["revoked"])
 
     def test_revocation_during_review_cannot_be_published(self):
         self.register()

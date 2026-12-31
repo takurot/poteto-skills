@@ -134,13 +134,30 @@ def revoke(authority, project=None):
         if lease is None or (project is not None and lease["project"] != str(project)):
             raise ValueError("no matching delegation to revoke")
         if project is not None:
-            try:
-                marker = read(project / ".noodle/delegated-mode")
-            except (OSError, ValueError, RecursionError):
-                marker = None
-            if isinstance(marker, dict) and (marker.get("id"), marker.get("authority")) != (lease["id"], str(authority)):
+            identity = marker_identity(project / ".noodle/delegated-mode")
+            if identity is not None and identity != (lease["id"], str(authority)):
                 raise ValueError("this authority belongs to a different active delegation")
         save(path, {**lease, "revoked": True})
+
+
+def marker_identity(path):
+    from noodle_review_run import _unique_keys
+
+    try:
+        raw = optional_bytes(path)
+        marker = json.loads(raw, object_pairs_hook=_unique_keys) if raw is not None else None
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(marker, dict) or marker.keys() != {"id", "authority", "adapter_digest"}:
+        return None
+    lease_id, authority, adapter_digest = (marker[key] for key in ("id", "authority", "adapter_digest"))
+    if not all(isinstance(value, str) for value in (lease_id, authority, adapter_digest)):
+        return None
+    if (not re.fullmatch(r"[a-f0-9]{64}", lease_id)
+            or not re.fullmatch(r"[a-f0-9]{64}", adapter_digest)
+            or not Path(authority).is_absolute() or "\0" in authority):
+        return None
+    return lease_id, authority
 
 
 def load_lease(project, runtime, authority):
