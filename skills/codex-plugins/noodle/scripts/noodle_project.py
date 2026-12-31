@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from backlog import change, file_lock, load, regular_bytes, valid_task_id, write_atomic
 
 
-NOODLE_SHA256 = "b86e762058dea54ae0534d843cee549c72f2e2231b83993865348c9ddcf8d3a4"
+NOODLE_SHA256 = "ec6f3733d804132e35c26c25f462aef666f55472920fec53f2ae6b41040d7138"
 CODEX_SHA256 = {
     "codex": "80203a1d83c9e8ec14ae4089f33adc3cd0d9df1007498cb129f14b2fe811316c",
     "codex-code-mode-host": "00038cc642d3e9ffe1d0418f984aa3c2947639db734116958d767293149fecad",
@@ -402,10 +402,13 @@ def cli():
     approval.add_argument("id")
     approval.add_argument("commit")
     approval.add_argument("--retry", action="store_true")
-    from noodle_delegation import add_arguments, operator_command, validate_start
+    from noodle_delegation import add_arguments, operator_command, revoke, validate_start
     add_arguments(actions)
     args = parser.parse_args()
     try:
+        if args.action == "delegate-revoke":
+            revoke(args.authority, args.project.resolve())
+            return
         project = args.project.resolve(strict=True)
         state = layout(project)
         if args.action == "init":

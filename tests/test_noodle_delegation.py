@@ -14,6 +14,10 @@ import noodle_delegation as broker
 from noodle_project import config_for, git
 
 
+WORKER_THREAD = "11111111-1111-4111-8111-111111111111"
+REVIEW_THREAD = "22222222-2222-4222-8222-222222222222"
+
+
 class DelegationTests(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(TemporaryDirectory())
@@ -37,7 +41,8 @@ class DelegationTests(unittest.TestCase):
         git(self.project, "commit", "-qm", "candidate", "--allow-empty")
         self.commit = git(self.project, "rev-parse", "HEAD")
         git(self.project, "switch", "-q", "main")
-        self.policy = {"test": ["/usr/bin/true"], "ocr": "/usr/bin/true",
+        binary = str(Path(sys.executable).resolve(strict=True))
+        self.policy = {"test": [binary], "ocr": binary,
                        "model": "fixture", "timeout": 15}
         self.pending = {"items": [{"order_id": "item-1", "worktree_name": "worker",
                                    "session_id": "implementation-session"}]}
@@ -49,12 +54,15 @@ class DelegationTests(unittest.TestCase):
             **changes,
         )
         (self.runtime / "pending-review.json").write_text(json.dumps(self.pending))
+        session = self.runtime / "sessions" / "implementation-session"
+        session.mkdir(parents=True)
+        (session / "raw.ndjson").write_text(json.dumps({"type": "thread.started", "thread_id": WORKER_THREAD}) + "\n")
 
-    def review(self, verdict="approved", checks=("a" * 64, "b" * 64), side_effect=None):
+    def review(self, verdict="approved", checks=("a" * 64, "b" * 64), side_effect=None, reviewer=REVIEW_THREAD):
         def run(*_):
             if side_effect:
                 side_effect()
-            return (*checks, (verdict, "independent-review-session"))
+            return (*checks, (verdict, reviewer))
 
         with patch.object(broker, "evaluate", side_effect=run):
             return broker.review_once(self.project, self.runtime, self.authority, None, None)
@@ -74,6 +82,16 @@ class DelegationTests(unittest.TestCase):
             self.assertEqual(broker.review_once(self.project, self.runtime, self.authority, None, None),
                              "approved")
         self.assertEqual(json.loads((self.authority / "apply.json").read_text()), command)
+
+    def test_reviewer_cannot_claim_the_implementation_thread(self):
+        self.register()
+        self.assertEqual(self.review(reviewer=WORKER_THREAD), "undecided")
+        self.assertFalse((self.authority / "apply.json").exists())
+
+    def test_existing_human_review_cannot_be_enrolled(self):
+        (self.runtime / "pending-review.json").write_text(json.dumps(self.pending))
+        with self.assertRaisesRegex(ValueError, "pending human review"):
+            self.register()
 
     def test_revocation_during_review_cannot_be_published(self):
         self.register()

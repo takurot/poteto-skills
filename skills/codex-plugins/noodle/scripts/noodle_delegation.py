@@ -51,14 +51,18 @@ def overlaps(left, right):
     )
 
 
-def validate_authority(project, authority):
+def validate_authority_dir(authority):
     if not authority.is_absolute() or authority.resolve(strict=True) != authority:
         raise ValueError("use a canonical authority directory")
-    if overlaps(authority, project):
-        raise ValueError("authority must be outside the project")
     info = authority.stat()
     if not authority.is_dir() or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("authority requires a private operator-owned directory")
+
+
+def validate_authority(project, authority):
+    validate_authority_dir(authority)
+    if overlaps(authority, project):
+        raise ValueError("authority must be outside the project")
 
 
 def executable(path):
@@ -98,6 +102,8 @@ def register(project, runtime, authority, issue, order_id, target_ref, expires_a
     settings(raw_config)
     adapter = tomllib.loads(raw_config.decode())["adapters"]["backlog"]["scripts"]
     adapter_digest = hashlib.sha256((adapter["sync"] + "\n" + adapter["done"]).encode()).hexdigest()
+    if (read(runtime / "pending-review.json") or {}).get("items"):
+        raise ValueError("resolve the pending human review before delegating")
     open_items = [item for item in load(runtime / "backlog.json") if item["status"] == "open"]
     if [item["id"] for item in open_items] != [order_id]:
         raise ValueError("delegation requires exactly one open Noodle task")
@@ -120,12 +126,13 @@ def register(project, runtime, authority, issue, order_id, target_ref, expires_a
     return lease
 
 
-def revoke(authority):
+def revoke(authority, project=None):
+    validate_authority_dir(authority)
     with file_lock(authority / "authority.lock"):
         path = authority / "lease.json"
         lease = read(path)
-        if lease is None:
-            raise ValueError("no delegation to revoke")
+        if lease is None or (project is not None and lease["project"] != str(project)):
+            raise ValueError("no matching delegation to revoke")
         save(path, {**lease, "revoked": True})
 
 
@@ -150,6 +157,18 @@ def inactive(lease):
     return None
 
 
+def worker_thread(runtime, session):
+    from noodle_review_run import SESSION_ID, _unique_keys
+    path = runtime / "sessions" / session / "raw.ndjson"
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as events:
+        event = json.loads(events.readline(4096), object_pairs_hook=_unique_keys)
+    thread = event.get("thread_id")
+    if event.get("type") != "thread.started" or not isinstance(thread, str) or not SESSION_ID.fullmatch(thread):
+        raise ValueError("pending worker has no verified Codex thread")
+    return thread
+
+
 def snapshot(project, runtime, lease):
     pending = read(runtime / "pending-review.json") or {"items": []}
     items = [row for row in pending["items"] if row["order_id"] == lease["order_id"]]
@@ -171,7 +190,7 @@ def snapshot(project, runtime, lease):
         raise ValueError("approval requires distinct full Git object IDs")
     identity = {"delegation_id": lease["id"], "order_id": lease["order_id"],
                 "worker_name": worker, "worker_session_id": session,
-                "commit": commit, "target_ref": target, "base": base,
+                "worker_thread_id": worker_thread(runtime, session), "commit": commit, "target_ref": target, "base": base,
                 "policy_digest": lease["policy_digest"]}
     return {**identity, "operation_id": digest(identity)}
 
@@ -184,19 +203,20 @@ def finish(project, runtime, authority, lease, request, evidence):
         if outcome is None:
             try:
                 current = snapshot(project, runtime, refreshed)
-            except ValueError:
+            except (OSError, ValueError):
                 current = None
             if refreshed != lease or current != request:
                 outcome = "conflict"
             elif not test_digest or not ocr_digest or verdict not in ("approved", "changes_requested"):
                 outcome = "undecided"
-            elif not isinstance(session, str) or not IDENTITY.fullmatch(session) or session == request["worker_session_id"]:
+            elif not isinstance(session, str) or not IDENTITY.fullmatch(session) or session == request["worker_thread_id"]:
                 outcome = "undecided"
             else:
                 outcome = verdict
         if outcome == "approved":
+            wire_request = {key: value for key, value in request.items() if key != "worker_thread_id"}
             save(authority / "apply.json", {
-                **request, "reviewer_session_id": session,
+                **wire_request, "reviewer_session_id": session,
                 "test_digest": test_digest, "ocr_digest": ocr_digest,
             })
         reason = None
@@ -223,8 +243,9 @@ def review_once(project, runtime, authority, codex, home):
             request = read(authority / "request.json")
             try:
                 current = snapshot(project, runtime, lease)
-            except ValueError:
+            except (OSError, ValueError):
                 if request is None:
+                    save(authority / "review.json", {"status": "conflict"})
                     return "conflict"
                 current = None
             if request is None:
@@ -240,7 +261,7 @@ def review_once(project, runtime, authority, codex, home):
                 raise ValueError("delegation policy changed")
         try:
             result = evaluate(project, runtime, policy, request, codex, home)
-        except (AttributeError, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError, StopIteration):
+        except (AttributeError, KeyError, OSError, TypeError, ValueError, RecursionError, subprocess.SubprocessError, StopIteration):
             result = False, False, ("undecided", None)
         return finish(project, runtime, authority, lease, request, result)
 
@@ -281,14 +302,14 @@ def evaluate(project, runtime, policy, request, codex, home):
             test_binary = stage_executable(test_binary, root / "test", policy["test_executable"])
         if not run_candidate_tests(tests, (str(test_binary), *policy["test"][1:]), policy["timeout"]):
             return None, None, ("undecided", None)
-        ocr = stage_executable(Path(policy["ocr"]), root / "ocr", policy["ocr_executable"])
-        ocr_cmd = [ocr, "review", "--repo", str(checkout), "--from", base, "--to", commit,
-                   "--format", "json", "--audience", "agent"]
         test_digest = digest({"request": request, "program": policy["test_executable"], "exit_code": 0})
         try:
+            ocr = stage_executable(Path(policy["ocr"]), root / "ocr", policy["ocr_executable"])
+            ocr_cmd = [ocr, "review", "--repo", str(checkout), "--from", base, "--to", commit,
+                       "--format", "json", "--audience", "agent"]
             report = run_ocr(ocr_cmd, root, policy["timeout"])
             complete = complete_ocr(json.loads(report, object_pairs_hook=_unique_keys), base, commit)
-        except (AttributeError, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+        except (AttributeError, KeyError, OSError, TypeError, ValueError, RecursionError, subprocess.SubprocessError):
             complete = False
         if not complete:
             return test_digest, None, ("undecided", None)
@@ -427,9 +448,7 @@ def operator_command(args, project, runtime):
         return
 
     load_lease(project, runtime, authority)
-    if args.action == "delegate-revoke":
-        revoke(authority)
-    elif args.action == "delegate-status":
+    if args.action == "delegate-status":
         result = next((value for name in ("result.json", "review.json", "apply.json", "request.json")
                        if (value := read(authority / name)) is not None), None)
         lease_status = inactive(load_lease(project, runtime, authority))
@@ -440,7 +459,9 @@ def operator_command(args, project, runtime):
         elif "status" not in result:
             status = "approved" if "reviewer_session_id" in result else "reviewing"
             result = {"status": status, **result}
-        print(encode(result).decode())
+        request = read(authority / "request.json") or {}
+        target = {key: request[key] for key in ("order_id", "base", "commit", "target_ref") if key in request}
+        print(encode({**target, **result}).decode())
     elif args.action == "delegate-human":
         with (file_lock(runtime / "operator.lock", wait=False),
               file_lock(runtime / "noodle.lock", wait=False), file_lock(runtime / "control.lock")):

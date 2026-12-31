@@ -53,11 +53,12 @@ Noodle advanced the target, recorded the matching receipt, marked the backlog
 item complete, and removed the worker branch and worktree. HTTP control stayed
 disabled.
 
-The binary from the independent offline distribution build matched the tested
+The native recovery tests also verified a stale merge lock and a persisted
+receipt after ref publication. The binary from the independent offline distribution build matched the tested
 binary byte for byte. The Codex loopback probe also loaded the generated
 plugin only on explicit invocation.
 
 | Input | SHA-256 |
 | --- | --- |
-| Delegation patch | `77e516e0645e7371b28a0967affe3c8e320c8407d1aac5e74c6610442ed4507c` |
-| Tested Noodle binary | `b86e762058dea54ae0534d843cee549c72f2e2231b83993865348c9ddcf8d3a4` |
+| Delegation patch | `407df0774982f36e164e6014f76c9d52d4cb9a7c7c4ffaaf5fafb2e24023f6ca` |
+| Tested Noodle binary | `ec6f3733d804132e35c26c25f462aef666f55472920fec53f2ae6b41040d7138` |
