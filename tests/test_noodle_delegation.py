@@ -97,6 +97,7 @@ class DelegationTests(unittest.TestCase):
         self.register()
         active = self.authority.with_name("active-authority")
         active.mkdir(mode=0o700)
+        broker.save(active / "lease.json", {**self.lease, "id": "b" * 64})
         broker.save(self.runtime / "delegated-mode", {"id": "b" * 64, "authority": str(active),
                                                        "adapter_digest": "c" * 64})
         with self.assertRaisesRegex(ValueError, "active delegation"):
@@ -115,6 +116,22 @@ class DelegationTests(unittest.TestCase):
             with self.subTest(malformed=malformed):
                 broker.save(self.authority / "lease.json", self.lease)
                 (self.runtime / "delegated-mode").write_text(malformed)
+                broker.revoke(self.authority, self.project)
+                self.assertTrue(broker.read(self.authority / "lease.json")["revoked"])
+
+    def test_emergency_revocation_ignores_unusable_marker_bytes(self):
+        self.register()
+        marker_path = self.runtime / "delegated-mode"
+        marker = marker_path.read_bytes()
+        active = self.authority.with_name("active-authority")
+        active.mkdir(mode=0o700)
+        broker.save(active / "lease.json", {**self.lease, "id": "b" * 64})
+        other = json.dumps({"id": "b" * 64, "authority": str(active), "adapter_digest": "c" * 64}).encode()
+        for unusable in (other + b" " * (16 << 10), other.decode().encode("utf-16"),
+                         marker.replace(str(self.authority).encode(), (str(self.authority) + "/.").encode())):
+            with self.subTest(size=len(unusable)):
+                broker.save(self.authority / "lease.json", self.lease)
+                marker_path.write_bytes(unusable)
                 broker.revoke(self.authority, self.project)
                 self.assertTrue(broker.read(self.authority / "lease.json")["revoked"])
 

@@ -9,6 +9,7 @@ import re
 import secrets
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 import time
@@ -134,30 +135,46 @@ def revoke(authority, project=None):
         if lease is None or (project is not None and lease["project"] != str(project)):
             raise ValueError("no matching delegation to revoke")
         if project is not None:
-            identity = marker_identity(project / ".noodle/delegated-mode")
+            identity = marker_identity(project)
             if identity is not None and identity != (lease["id"], str(authority)):
                 raise ValueError("this authority belongs to a different active delegation")
         save(path, {**lease, "revoked": True})
 
 
-def marker_identity(path):
+def read_authority_json(path):
     from noodle_review_run import _unique_keys
 
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+            raise ValueError("expected a private authority file")
+        body = stream.read((16 << 10) + 1)
+    if len(body) > 16 << 10:
+        raise ValueError("authority file exceeds its size limit")
+    return json.loads(body.decode("utf-8", errors="strict"), object_pairs_hook=_unique_keys)
+
+
+def marker_identity(project):
     try:
-        raw = optional_bytes(path)
-        marker = json.loads(raw, object_pairs_hook=_unique_keys) if raw is not None else None
-    except (OSError, ValueError, RecursionError):
-        return None
-    if not isinstance(marker, dict) or marker.keys() != {"id", "authority", "adapter_digest"}:
-        return None
-    lease_id, authority, adapter_digest = (marker[key] for key in ("id", "authority", "adapter_digest"))
-    if not all(isinstance(value, str) for value in (lease_id, authority, adapter_digest)):
-        return None
-    if (not re.fullmatch(r"[a-f0-9]{64}", lease_id)
-            or not re.fullmatch(r"[a-f0-9]{64}", adapter_digest)
-            or not Path(authority).is_absolute() or "\0" in authority):
-        return None
-    return lease_id, authority
+        marker = read_authority_json(project / ".noodle/delegated-mode")
+        if not isinstance(marker, dict) or marker.keys() != {"id", "authority", "adapter_digest"}:
+            return None
+        lease_id, authority, adapter_digest = (marker[key] for key in ("id", "authority", "adapter_digest"))
+        if not all(isinstance(value, str) for value in (lease_id, authority, adapter_digest)):
+            return None
+        if not re.fullmatch(r"[a-f0-9]{64}", lease_id) or not re.fullmatch(r"[a-f0-9]{64}", adapter_digest):
+            return None
+        directory = Path(authority).resolve(strict=True)
+        if str(directory) != authority:
+            return None
+        validate_authority(project, directory)
+        lease = read_authority_json(directory / "lease.json")
+        if lease["id"] == lease_id and lease["project"] == str(project):
+            return lease_id, authority
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, RecursionError):
+        pass
+    return None
 
 
 def load_lease(project, runtime, authority):
