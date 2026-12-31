@@ -133,6 +133,10 @@ def revoke(authority, project=None):
         lease = read(path)
         if lease is None or (project is not None and lease["project"] != str(project)):
             raise ValueError("no matching delegation to revoke")
+        if project is not None:
+            marker = read(project / ".noodle/delegated-mode")
+            if marker is not None and (marker.get("id") != lease["id"] or marker.get("authority") != str(authority)):
+                raise ValueError("this authority belongs to a different active delegation")
         save(path, {**lease, "revoked": True})
 
 
@@ -161,12 +165,16 @@ def worker_thread(runtime, session):
     from noodle_review_run import SESSION_ID, _unique_keys
     path = runtime / "sessions" / session / "raw.ndjson"
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(descriptor, "rb") as events:
-        event = json.loads(events.readline(4096), object_pairs_hook=_unique_keys)
-    thread = event.get("thread_id")
-    if event.get("type") != "thread.started" or not isinstance(thread, str) or not SESSION_ID.fullmatch(thread):
-        raise ValueError("pending worker has no verified Codex thread")
-    return thread
+    try:
+        with os.fdopen(descriptor, "rb") as events:
+            event = json.loads(events.readline(4096), object_pairs_hook=_unique_keys)
+    except RecursionError as error:
+        raise ValueError("invalid Codex worker event") from error
+    if isinstance(event, dict) and event.get("type") == "thread.started":
+        thread = event.get("thread_id")
+        if isinstance(thread, str) and SESSION_ID.fullmatch(thread):
+            return thread
+    raise ValueError("pending worker has no verified Codex thread")
 
 
 def snapshot(project, runtime, lease):
@@ -449,8 +457,9 @@ def operator_command(args, project, runtime):
 
     load_lease(project, runtime, authority)
     if args.action == "delegate-status":
-        result = next((value for name in ("result.json", "review.json", "apply.json", "request.json")
-                       if (value := read(authority / name)) is not None), None)
+        request = read(authority / "request.json") or {}
+        result = next((value for name in ("result.json", "review.json", "apply.json")
+                       if (value := read(authority / name)) is not None), request or None)
         lease_status = inactive(load_lease(project, runtime, authority))
         if result is None:
             result = {"status": lease_status or "review_pending"}
@@ -459,7 +468,6 @@ def operator_command(args, project, runtime):
         elif "status" not in result:
             status = "approved" if "reviewer_session_id" in result else "reviewing"
             result = {"status": status, **result}
-        request = read(authority / "request.json") or {}
         target = {key: request[key] for key in ("order_id", "base", "commit", "target_ref") if key in request}
         print(encode({**target, **result}).decode())
     elif args.action == "delegate-human":

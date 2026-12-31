@@ -93,6 +93,21 @@ class DelegationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pending human review"):
             self.register()
 
+    def test_stale_authority_does_not_revoke_a_new_delegation(self):
+        self.register()
+        active = self.authority.with_name("active-authority")
+        active.mkdir(mode=0o700)
+        broker.save(self.runtime / "delegated-mode", {"id": "new", "authority": str(active)})
+        with self.assertRaisesRegex(ValueError, "active delegation"):
+            broker.revoke(self.authority, self.project)
+        self.assertFalse(broker.read(self.authority / "lease.json")["revoked"])
+
+    def test_emergency_revocation_works_without_the_checkout(self):
+        self.register()
+        self.project.rename(self.project.with_name("moved-checkout"))
+        broker.revoke(self.authority, self.project)
+        self.assertTrue(broker.read(self.authority / "lease.json")["revoked"])
+
     def test_revocation_during_review_cannot_be_published(self):
         self.register()
         self.assertEqual(self.review(side_effect=lambda: broker.revoke(self.authority)), "revoked")

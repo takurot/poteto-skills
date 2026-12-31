@@ -108,10 +108,20 @@ index 5223aab18aadcd2fa3aa1b7fc7bee6aa3c307441..3cb491efa778899abadc6341455373e1
  	}
  	delete(l.cooks.pendingReview, cook.orderID)
 diff --git a/loop/cook_completion.go b/loop/cook_completion.go
-index cfb921023095e18384d3bf66f849780b6b35c058..8d63867991f951e31d8ca30e025ca5bf71bbc84a 100644
+index cfb921023095e18384d3bf66f849780b6b35c058..b60e3b92b17fa8a41d2d9bc23df83b6589272fb0 100644
 --- a/loop/cook_completion.go
 +++ b/loop/cook_completion.go
-@@ -325,7 +325,7 @@ func (l *Loop) advanceAndPersist(ctx context.Context, cook *cookHandle, message
+@@ -209,6 +209,9 @@ func (l *Loop) completeWithMerge(ctx context.Context, cook *cookHandle, msg *str
+ // completeWithoutMerge handles a successful non-mergeable stage (e.g. review)
+ // by advancing directly without merge.
+ func (l *Loop) completeWithoutMerge(ctx context.Context, cook *cookHandle, msg *string) error {
++	if l.delegatedDir != "" {
++		return l.parkPendingReview(cook, "delegated implementation produced no commit")
++	}
+ 	return l.advanceAndPersist(ctx, cook, msg)
+ }
+ 
+@@ -325,7 +328,7 @@ func (l *Loop) advanceAndPersist(ctx context.Context, cook *cookHandle, message
  		}
  		// Final stage of a non-failing order — fire adapter "done".
  		if _, err := l.deps.Adapter.Run(ctx, "backlog", "done", adapter.RunOptions{Args: []string{cook.orderID}}); err != nil {
@@ -488,10 +498,10 @@ index 0000000000000000000000000000000000000000..db8814fa17428bce0ba47b3c48fa6db1
 +}
 diff --git a/loop/delegated_control.go b/loop/delegated_control.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa97467980a8c940225c7ed20bd58735f97eef27
+index 0000000000000000000000000000000000000000..c9239e6e736cae6a3c8d5faf783af9485f4918e9
 --- /dev/null
 +++ b/loop/delegated_control.go
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,263 @@
 +package loop
 +
 +import (
@@ -551,7 +561,7 @@ index 0000000000000000000000000000000000000000..aa97467980a8c940225c7ed20bd58735
 +		result = delegatedResult{
 +			OperationID: approval.OperationID, RequestDigest: fmt.Sprintf("%x", sha256.Sum256(encoded)),
 +		}
-+		status, err := l.recoverDelegatedStatus(approval, lease, result)
++		status, err := l.recoverDelegatedStatus(ctx, approval, lease, result)
 +		if err != nil {
 +			return err
 +		}
@@ -578,6 +588,9 @@ index 0000000000000000000000000000000000000000..aa97467980a8c940225c7ed20bd58735
 +				}
 +			}
 +		}
++		if err := ctx.Err(); err != nil {
++			return err
++		}
 +		finalize = result.Status == "applied"
 +		return writeDelegatedResult(dir, result)
 +	})
@@ -591,7 +604,7 @@ index 0000000000000000000000000000000000000000..aa97467980a8c940225c7ed20bd58735
 +	return false, l.finalizeDelegatedApproval(completion, approval, result)
 +}
 +
-+func (l *Loop) recoverDelegatedStatus(approval delegatedApply, lease delegationLease, result delegatedResult) (string, error) {
++func (l *Loop) recoverDelegatedStatus(ctx context.Context, approval delegatedApply, lease delegationLease, result delegatedResult) (string, error) {
 +	var previous delegatedResult
 +	if err := readDelegatedFile(l.delegatedDir, "result.json", &previous); err != nil {
 +		if errors.Is(err, os.ErrNotExist) {
@@ -609,7 +622,13 @@ index 0000000000000000000000000000000000000000..aa97467980a8c940225c7ed20bd58735
 +		verifier, ok := l.deps.Worktree.(interface {
 +			VerifyDelegatedReview(string, worktree.DelegatedReview) error
 +		})
-+		if !ok || verifier.VerifyDelegatedReview(approval.WorkerName, delegatedGitReview(lease, approval, true)) != nil {
++		review := delegatedGitReview(lease, approval, true)
++		review.Context = ctx
++		matches := ok && verifier.VerifyDelegatedReview(approval.WorkerName, review) == nil
++		if err := ctx.Err(); err != nil {
++			return "", err
++		}
++		if !matches {
 +			previous.Status = "blocked"
 +			return previous.Status, writeDelegatedResult(l.delegatedDir, previous)
 +		}
@@ -748,10 +767,10 @@ index 0000000000000000000000000000000000000000..aa97467980a8c940225c7ed20bd58735
 +}
 diff --git a/loop/delegated_control_test.go b/loop/delegated_control_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..7108159e461c302112f0447d0bd07f497c9dbf18
+index 0000000000000000000000000000000000000000..a0ad9ef5d810f9a9dee7a46d6ae01b22b196305c
 --- /dev/null
 +++ b/loop/delegated_control_test.go
-@@ -0,0 +1,465 @@
+@@ -0,0 +1,518 @@
 +package loop
 +
 +import (
@@ -785,12 +804,13 @@ index 0000000000000000000000000000000000000000..7108159e461c302112f0447d0bd07f49
 +
 +type delegatedTestWorktree struct {
 +	*fakeWorktree
-+	applies  []worktree.DelegatedReview
-+	worker   string
-+	root     string
-+	verifies int
-+	err      error
-+	receipt  bool
++	applies      []worktree.DelegatedReview
++	worker       string
++	root         string
++	verifies     int
++	cancelVerify context.CancelFunc
++	err          error
++	receipt      bool
 +}
 +
 +func (w *delegatedTestWorktree) ApplyDelegatedReview(worker string, approval worktree.DelegatedReview) error {
@@ -806,6 +826,9 @@ index 0000000000000000000000000000000000000000..7108159e461c302112f0447d0bd07f49
 +
 +func (w *delegatedTestWorktree) VerifyDelegatedReview(_ string, _ worktree.DelegatedReview) error {
 +	w.verifies++
++	if w.cancelVerify != nil {
++		w.cancelVerify()
++	}
 +	if !w.receipt {
 +		return errors.New("missing exact native receipt")
 +	}
@@ -1217,6 +1240,55 @@ index 0000000000000000000000000000000000000000..7108159e461c302112f0447d0bd07f49
 +		t.Fatal("unchanged parked review was not restored")
 +	}
 +}
++
++func TestDelegatedCompletionWithoutCommitPreservesOrder(t *testing.T) {
++	l, wt, _, lease, _ := delegatedFixture(t)
++	adapter := &fakeAdapterRunner{}
++	l.deps.Adapter = adapter
++	pending := l.cooks.pendingReview[lease.OrderID]
++	delete(l.cooks.pendingReview, lease.OrderID)
++	wt.hasUnmergedCommits = map[string]bool{pending.worktreeName: false}
++
++	if err := l.handleCompletion(context.Background(), l.delegatedCook(pending), StageResultCompleted, "completed"); err != nil {
++		t.Fatal(err)
++	}
++	orders, err := l.currentOrders()
++	if err != nil {
++		t.Fatal(err)
++	}
++	waiting, err := ReadPendingReview(l.runtimeDir)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(orders.Orders) != 1 || len(waiting) != 1 || waiting[0].OrderID != lease.OrderID ||
++		waiting[0].WorktreeName != pending.worktreeName || len(adapter.doneCalls) != 0 || len(wt.cleaned) != 0 {
++		t.Fatal("a no-commit delegated completion must leave the order and worktree waiting for review")
++	}
++}
++
++func TestDelegatedCancellationPreservesAppliedResult(t *testing.T) {
++	l, wt, dir, _, request := delegatedFixture(t)
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	wt.cancelVerify = cancel
++	writeDelegatedFixture(t, filepath.Join(dir, "apply.json"), request)
++	encoded, err := json.Marshal(request)
++	if err != nil {
++		t.Fatal(err)
++	}
++	path := filepath.Join(dir, "result.json")
++	writeDelegatedFixture(t, path, delegatedResult{
++		OperationID: request.OperationID, Status: "applied",
++		RequestDigest: fmt.Sprintf("%x", sha256.Sum256(encoded)),
++	})
++	if _, err := l.processDelegatedApproval(ctx); !errors.Is(err, context.Canceled) {
++		t.Fatalf("verification interrupted by shutdown returned %v", err)
++	}
++	var result delegatedResult
++	if err := readDelegatedFile(dir, "result.json", &result); err != nil || result.Status != "applied" {
++		t.Fatalf("shutdown lost existing recovery state: %+v %v", result, err)
++	}
++}
 diff --git a/loop/lock_unix.go b/loop/lock_unix.go
 index 7ab33b19a1661e49e0f79fd4f7e60a04635a1013..8de11c3ff0f1587a73d39f168f39b6fc6621aac2 100644
 --- a/loop/lock_unix.go
@@ -1413,7 +1485,7 @@ index 1e69c880cf68a1f3c478852ecdede6ec26ffd677..d95679a163e2e681520c188adcf0aa46
 +// DelegatedProjectRoot returns the Git root associated with the worktree manager.
 +func (a *App) DelegatedProjectRoot() string { return a.Root }
 diff --git a/worktree/commands.go b/worktree/commands.go
-index ab2844b429e5b81ed4e92c8073ed4fcd84e21ce6..89dd2fd55c18e899b721644be7644af6925375d0 100644
+index ab2844b429e5b81ed4e92c8073ed4fcd84e21ce6..b5a444c80fba131406ed4ecba2ce648297a41c13 100644
 --- a/worktree/commands.go
 +++ b/worktree/commands.go
 @@ -11,6 +11,8 @@ import (
@@ -1425,16 +1497,28 @@ index ab2844b429e5b81ed4e92c8073ed4fcd84e21ce6..89dd2fd55c18e899b721644be7644af6
  }
  
  // Create creates a new worktree and branch, symlinks local settings, and installs deps.
-@@ -21,7 +23,7 @@ func (a *App) Create(name string, opts ...CreateOpts) error {
+@@ -20,8 +22,19 @@ func (a *App) Create(name string, opts ...CreateOpts) error {
+ 		o = opts[0]
  	}
  	wtPath := WorktreePath(a.Root, name)
++	if o.Isolated {
++		if !delegatedWorktreeName.MatchString(name) {
++			return fmt.Errorf("invalid isolated worktree name")
++		}
++		if err := a.assertDelegatedWorktreeParents(); err != nil {
++			return err
++		}
++		if _, err := os.Lstat(wtPath); !os.IsNotExist(err) {
++			return fmt.Errorf("isolated worktree path is occupied or not accessible")
++		}
++	}
  
 -	if a.git("check-ignore", "-q", ".worktrees").Run() != nil {
 +	if !o.Isolated && a.git("check-ignore", "-q", ".worktrees").Run() != nil {
  		f, err := os.OpenFile(
  			filepath.Join(a.Root, ".gitignore"),
  			os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644,
-@@ -43,7 +45,7 @@ func (a *App) Create(name string, opts ...CreateOpts) error {
+@@ -43,7 +56,7 @@ func (a *App) Create(name string, opts ...CreateOpts) error {
  	}
  	if err := a.gitRunWithDetails(addArgs...); err != nil {
  		// Reuse an existing local branch if it already exists but has no worktree path.
@@ -1443,7 +1527,7 @@ index ab2844b429e5b81ed4e92c8073ed4fcd84e21ce6..89dd2fd55c18e899b721644be7644af6
  			if retryErr := a.gitRunWithDetails("worktree", "add", wtPath, name); retryErr == nil {
  				goto created
  			}
-@@ -52,6 +54,14 @@ func (a *App) Create(name string, opts ...CreateOpts) error {
+@@ -52,6 +65,14 @@ func (a *App) Create(name string, opts ...CreateOpts) error {
  	}
  
  created:
@@ -1458,7 +1542,7 @@ index ab2844b429e5b81ed4e92c8073ed4fcd84e21ce6..89dd2fd55c18e899b721644be7644af6
  	settingsPath := filepath.Join(a.Root, ".claude", "settings.local.json")
  	if _, err := os.Stat(settingsPath); err == nil {
  		wtClaudeDir := filepath.Join(wtPath, ".claude")
-@@ -61,9 +71,6 @@ created:
+@@ -61,9 +82,6 @@ created:
  	}
  
  	a.installDeps(wtPath)
@@ -1470,10 +1554,10 @@ index ab2844b429e5b81ed4e92c8073ed4fcd84e21ce6..89dd2fd55c18e899b721644be7644af6
  // Exec runs a command inside the named worktree.
 diff --git a/worktree/delegated_merge.go b/worktree/delegated_merge.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94ca2d3499
+index 0000000000000000000000000000000000000000..5bca16753c578f112fded7180ed140a5450f6403
 --- /dev/null
 +++ b/worktree/delegated_merge.go
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,484 @@
 +package worktree
 +
 +import (
@@ -1504,14 +1588,36 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	RecoverOnly bool
 +}
 +
++type delegatedGitRun struct {
++	*App
++	ctx context.Context
++}
++
++func (a *App) startDelegatedGit(ctx context.Context) (delegatedGitRun, context.CancelFunc) {
++	if ctx == nil {
++		ctx = context.Background()
++	}
++	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
++	return delegatedGitRun{App: a, ctx: ctx}, cancel
++}
++
 +// ApplyDelegatedReview applies or resumes one durable approval intent. The
 +// caller must preserve the same input and authorize it before first application.
 +func (a *App) ApplyDelegatedReview(name string, review DelegatedReview) error {
++	run, cancel := a.startDelegatedGit(review.Context)
++	defer cancel()
++	return run.applyDelegatedReview(name, review)
++}
++
++func (a delegatedGitRun) applyDelegatedReview(name string, review DelegatedReview) error {
++	if err := a.assertDelegatedWorktreeParents(); err != nil {
++		return err
++	}
 +	workerRef, receiptRef, receiptID, receiptText, err := a.delegatedReviewIdentity(name, review)
 +	if err != nil {
 +		return err
 +	}
-+	lockApp := *a
++	lockApp := *a.App
 +	lockApp.MergeLockTimeout = 350 * time.Millisecond
 +	if err := lockApp.acquireMergeLock(); err != nil {
 +		return err
@@ -1543,21 +1649,23 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +// VerifyDelegatedReview verifies the receipt and target for an applied approval
 +// without rerunning worktree synchronization or cleanup.
 +func (a *App) VerifyDelegatedReview(name string, review DelegatedReview) error {
-+	_, receiptRef, receiptID, _, err := a.delegatedReviewIdentity(name, review)
++	run, cancel := a.startDelegatedGit(review.Context)
++	defer cancel()
++	_, receiptRef, receiptID, _, err := run.delegatedReviewIdentity(name, review)
 +	if err != nil {
 +		return err
 +	}
-+	if receipt, err := a.delegatedRef(receiptRef); err != nil || receipt != receiptID {
++	if receipt, err := run.delegatedRef(receiptRef); err != nil || receipt != receiptID {
 +		return fmt.Errorf("delegated review receipt does not match approval")
 +	}
-+	return a.assertDelegatedTarget(review.TargetRef, review.Commit)
++	return run.assertDelegatedTarget(review.TargetRef, review.Commit)
 +}
 +
-+func (a *App) delegatedReviewIdentity(name string, review DelegatedReview) (workerRef, receiptRef, receiptID, receiptText string, err error) {
++func (a delegatedGitRun) delegatedReviewIdentity(name string, review DelegatedReview) (workerRef, receiptRef, receiptID, receiptText string, err error) {
 +	workerRef = "refs/heads/" + name
 +	if !delegatedWorktreeName.MatchString(name) || !delegatedOperationID.MatchString(review.OperationID) ||
 +		!reviewedCommitID.MatchString(review.Base) || !reviewedCommitID.MatchString(review.Commit) ||
-+		review.ExpiresAt <= 0 || review.Base == review.Commit || review.TargetRef != "refs/heads/"+a.integrationBranch() ||
++		review.ExpiresAt <= 0 || review.Base == review.Commit || review.TargetRef != "refs/heads/"+a.delegatedIntegrationBranch() ||
 +		review.TargetRef == workerRef {
 +		return "", "", "", "", fmt.Errorf("invalid delegated review input")
 +	}
@@ -1571,7 +1679,7 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return
 +}
 +
-+func (a *App) commitDelegatedReview(name, workerRef, receiptRef, receiptID, receiptText string, review DelegatedReview) error {
++func (a delegatedGitRun) commitDelegatedReview(name, workerRef, receiptRef, receiptID, receiptText string, review DelegatedReview) error {
 +	if err := a.assertCWDSafe(name); err != nil {
 +		return err
 +	}
@@ -1584,10 +1692,8 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	if err := a.delegatedGit("merge-base", "--is-ancestor", review.Base, review.Commit).Run(); err != nil {
 +		return fmt.Errorf("delegated commit is not a fast-forward of the approved base")
 +	}
-+	if err := a.delegatedGit("diff", "--quiet", "--no-ext-diff", "--no-textconv", review.Base, review.Commit, "--",
-+		":(top,icase,literal).noodle", ":(top,icase,literal).noodle.toml",
-+		":(top,icase,literal).worktrees", ":(top,icase,literal).codex").Run(); err != nil {
-+		return fmt.Errorf("delegated commit could change protected project paths")
++	if err := a.assertDelegatedChangedPaths(review.Base, review.Commit); err != nil {
++		return err
 +	}
 +	if _, err := a.delegatedGitOutput("", "read-tree", "-n", "-m", "-u", review.Base, review.Commit); err != nil {
 +		return err
@@ -1602,7 +1708,23 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return a.updateDelegatedRefs(commands, name, workerRef, review)
 +}
 +
-+func (a *App) updateDelegatedRefs(commands, name, workerRef string, review DelegatedReview) error {
++func (a delegatedGitRun) assertDelegatedChangedPaths(base, commit string) error {
++	paths, err := a.delegatedGit("diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", base, commit, "--").Output()
++	if err != nil {
++		return fmt.Errorf("cannot verify delegated changed paths: %w", err)
++	}
++	for _, path := range strings.Split(string(paths), "\x00") {
++		root, _, _ := strings.Cut(path, "/")
++		for _, protected := range []string{".noodle", ".noodle.toml", ".worktrees", ".codex"} {
++			if strings.EqualFold(root, protected) {
++				return fmt.Errorf("delegated commit could change protected project paths")
++			}
++		}
++	}
++	return nil
++}
++
++func (a delegatedGitRun) updateDelegatedRefs(commands, name, workerRef string, review DelegatedReview) error {
 +	cmd := a.delegatedGit("update-ref", "-m", "noodle delegated "+review.OperationID, "--stdin")
 +	stdin, err := cmd.StdinPipe()
 +	if err != nil {
@@ -1613,6 +1735,7 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	if err != nil {
 +		return err
 +	}
++	defer stdout.Close()
 +	if err := cmd.Start(); err != nil {
 +		return err
 +	}
@@ -1623,6 +1746,11 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +			_ = cmd.Wait()
 +		}
 +	}()
++	stopClosingPipes := context.AfterFunc(a.ctx, func() {
++		_ = stdin.Close()
++		_ = stdout.Close()
++	})
++	defer stopClosingPipes()
 +	reply := bufio.NewScanner(stdout)
 +	if _, err := io.WriteString(stdin, commands); err != nil {
 +		return err
@@ -1651,8 +1779,8 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	if _, err := a.delegatedGitOutput("", "read-tree", "-n", "-m", "-u", review.Base, review.Commit); err != nil {
 +		return err
 +	}
-+	if review.Context != nil && review.Context.Err() != nil {
-+		return review.Context.Err()
++	if err := a.ctx.Err(); err != nil {
++		return err
 +	}
 +	if time.Now().Unix() >= review.ExpiresAt {
 +		return fmt.Errorf("delegated approval expired before the ref update")
@@ -1667,7 +1795,7 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return cmd.Wait()
 +}
 +
-+func (a *App) finishDelegatedReview(name, workerRef string, review DelegatedReview) error {
++func (a delegatedGitRun) finishDelegatedReview(name, workerRef string, review DelegatedReview) error {
 +	if err := a.assertDelegatedCheckout(review.TargetRef); err != nil {
 +		return err
 +	}
@@ -1729,14 +1857,14 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return err
 +}
 +
-+func (a *App) assertDelegatedTarget(ref, oid string) error {
++func (a delegatedGitRun) assertDelegatedTarget(ref, oid string) error {
 +	if target, err := a.delegatedRef(ref); err != nil || target != oid {
 +		return fmt.Errorf("delegated target does not match the expected object")
 +	}
 +	return nil
 +}
 +
-+func (a *App) assertDelegatedCheckout(targetRef string) error {
++func (a delegatedGitRun) assertDelegatedCheckout(targetRef string) error {
 +	ref, err := a.delegatedGitOutput("", "symbolic-ref", "HEAD")
 +	if err != nil || ref != targetRef {
 +		return fmt.Errorf("primary checkout is not on the approved target")
@@ -1756,7 +1884,7 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return nil
 +}
 +
-+func (a *App) assertDelegatedLayout(path, wantGitDir string) error {
++func (a delegatedGitRun) assertDelegatedLayout(path, wantGitDir string) error {
 +	common := filepath.Join(a.Root, ".git")
 +	for _, dir := range []string{path, wantGitDir, common} {
 +		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
@@ -1783,13 +1911,24 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return err == nil && wantErr == nil && actual == want
 +}
 +
-+func (a *App) assertDelegatedWorktree(name, workerRef string) error {
-+	path := WorktreePath(a.Root, name)
-+	gitDir := filepath.Join(a.Root, ".git", "worktrees", name)
-+	for _, parent := range []string{filepath.Dir(path), filepath.Dir(gitDir)} {
-+		if info, err := os.Lstat(parent); err != nil || !info.IsDir() {
++func (a *App) assertDelegatedWorktreeParents() error {
++	gitDir := filepath.Join(a.Root, ".git")
++	if info, err := os.Lstat(gitDir); err != nil || !info.IsDir() {
++		return fmt.Errorf("delegated review requires a real primary Git directory")
++	}
++	for _, parent := range []string{filepath.Join(a.Root, ".worktrees"), filepath.Join(gitDir, "worktrees")} {
++		if info, err := os.Lstat(parent); !os.IsNotExist(err) && (err != nil || !info.IsDir()) {
 +			return fmt.Errorf("delegated worktree has unexpected parent directories")
 +		}
++	}
++	return nil
++}
++
++func (a delegatedGitRun) assertDelegatedWorktree(name, workerRef string) error {
++	path := WorktreePath(a.Root, name)
++	gitDir := filepath.Join(a.Root, ".git", "worktrees", name)
++	if err := a.assertDelegatedWorktreeParents(); err != nil {
++		return err
 +	}
 +	if err := a.assertDelegatedLayout(path, gitDir); err != nil {
 +		return err
@@ -1827,7 +1966,7 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return nil
 +}
 +
-+func (a *App) assertWorkerRefUnused(name, workerRef string) error {
++func (a delegatedGitRun) assertWorkerRefUnused(name, workerRef string) error {
 +	if _, err := os.Lstat(filepath.Join(a.Root, ".git", "worktrees", name)); !os.IsNotExist(err) {
 +		return fmt.Errorf("delegated worktree metadata remains after cleanup")
 +	}
@@ -1843,7 +1982,7 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return nil
 +}
 +
-+func (a *App) delegatedIndexIsOrdinary(path string) bool {
++func (a delegatedGitRun) delegatedIndexIsOrdinary(path string) bool {
 +	entries, err := a.delegatedGitOutput("", "-C", path, "ls-files", "-v", "-z", "--")
 +	if err != nil {
 +		return false
@@ -1856,18 +1995,30 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return true
 +}
 +
-+func (a *App) delegatedCheckoutMatches(commit string) bool {
++func (a delegatedGitRun) delegatedCheckoutMatches(commit string) bool {
 +	return a.delegatedIndexIsOrdinary(a.Root) &&
 +		a.delegatedGit("diff-index", "--quiet", "--cached", "--ignore-submodules=none", commit, "--").Run() == nil &&
 +		a.delegatedGit("diff-files", "--quiet", "--ignore-submodules=none", "--").Run() == nil
 +}
 +
-+func (a *App) delegatedGit(args ...string) *exec.Cmd {
-+	return a.git(append([]string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null",
-+		"-c", "core.fsmonitor=false", "-c", "core.fsync=committed,reference"}, args...)...)
++func (a delegatedGitRun) delegatedIntegrationBranch() string {
++	if a.IntegrationBranch != "" {
++		return a.IntegrationBranch
++	}
++	ref, _ := a.delegatedGitOutput("", "symbolic-ref", "refs/remotes/origin/HEAD")
++	return baseBranchFromRemoteHEAD(ref)
 +}
 +
-+func (a *App) delegatedGitOutput(input string, args ...string) (string, error) {
++func (a delegatedGitRun) delegatedGit(args ...string) *exec.Cmd {
++	args = append([]string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null",
++		"-c", "core.fsmonitor=false", "-c", "core.fsync=committed,reference"}, args...)
++	cmd := exec.CommandContext(a.ctx, "git", args...)
++	cmd.Dir = a.Root
++	cmd.WaitDelay = time.Second
++	return cmd
++}
++
++func (a delegatedGitRun) delegatedGitOutput(input string, args ...string) (string, error) {
 +	cmd := a.delegatedGit(args...)
 +	cmd.Stdin = strings.NewReader(input)
 +	out, err := cmd.Output()
@@ -1877,7 +2028,7 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +	return strings.TrimSpace(string(out)), nil
 +}
 +
-+func (a *App) delegatedRef(ref string) (string, error) {
++func (a delegatedGitRun) delegatedRef(ref string) (string, error) {
 +	err := a.delegatedGit("show-ref", "--exists", ref).Run()
 +	if err, ok := err.(*exec.ExitError); ok && err.ExitCode() == 2 {
 +		return "", nil
@@ -1893,10 +2044,10 @@ index 0000000000000000000000000000000000000000..a20b325c16dc37360a8f1e9366777c94
 +}
 diff --git a/worktree/delegated_merge_test.go b/worktree/delegated_merge_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..63f011c68f402d2fcec241bc9cfba8fe0aea5cd9
+index 0000000000000000000000000000000000000000..e2d67205c173a7bdaa3d1c6c3be4e4bc7dc7394f
 --- /dev/null
 +++ b/worktree/delegated_merge_test.go
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,381 @@
 +package worktree
 +
 +import (
@@ -2138,7 +2289,7 @@ index 0000000000000000000000000000000000000000..63f011c68f402d2fcec241bc9cfba8fe
 +}
 +
 +func TestDelegatedReviewCannotIntegrateProjectControlPaths(t *testing.T) {
-+	for _, path := range []string{".NOODLE/state.json", ".noodle.toml", ".worktrees/control", ".codex/config.toml"} {
++	for _, path := range []string{".NOODLE/state.json", ".noodle.toml", ".worktrees/control", ".worKtrees/control", ".codex/config.toml"} {
 +		t.Run(path, func(t *testing.T) {
 +			app, input, wt, _ := delegatedReviewFixture(t)
 +			file := filepath.Join(wt, path)
@@ -2207,3 +2358,89 @@ index 0000000000000000000000000000000000000000..63f011c68f402d2fcec241bc9cfba8fe
 +		}
 +	}
 +}
++
++func TestDelegatedCreateRejectsSymlinkedWorktreeParent(t *testing.T) {
++	app := &App{Root: setupTestRepo(t)}
++	external := t.TempDir()
++	if err := os.Symlink(external, filepath.Join(app.Root, ".worktrees")); err != nil {
++		t.Fatal(err)
++	}
++	if err := app.Create("isolated", CreateOpts{Isolated: true}); err == nil || fileExists(filepath.Join(external, "isolated")) {
++		t.Fatal("isolated worktree creation wrote through a symlink")
++	}
++}
++
++func TestDelegatedReviewRejectsSymlinkedMergeLockParent(t *testing.T) {
++	app, input, _, _ := delegatedReviewFixture(t)
++	parent := filepath.Join(app.Root, ".worktrees")
++	moved := filepath.Join(t.TempDir(), "moved")
++	if err := os.Rename(parent, moved); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Symlink(moved, parent); err != nil {
++		t.Fatal(err)
++	}
++	lock := filepath.Join(moved, filepath.Base(app.mergeLockPath()))
++	writeFile(t, lock, "99999999\n")
++	if err := app.ApplyDelegatedReview("reviewed", input); err == nil || !fileExists(lock) {
++		t.Fatal("delegated merge touched the external lock")
++	}
++}
++
++func TestDelegatedReviewCancellationBoundsGit(t *testing.T) {
++	app, input, wt, _ := delegatedReviewFixture(t)
++	started := filepath.Join(t.TempDir(), "git-started")
++	t.Setenv("NOODLE_FIXTURE_STARTED", started)
++	delegatedGitFixture(t, `
++case " $* " in
++  *" status --porcelain "*)
++    printf 'started' > "$NOODLE_FIXTURE_STARTED" || exit 1
++    exec sleep 2
++    ;;
++esac`)
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	input.Context = ctx
++	result := make(chan error, 1)
++	go func() { result <- app.ApplyDelegatedReview("reviewed", input) }()
++	deadline := time.After(5 * time.Second)
++	ticker := time.NewTicker(10 * time.Millisecond)
++	defer ticker.Stop()
++	for !fileExists(started) {
++		select {
++		case err := <-result:
++			t.Fatalf("review finished before the stalled Git call: %v", err)
++		case <-deadline:
++			t.Fatal("review never reached the stalled Git call")
++		case <-ticker.C:
++		}
++	}
++	cancel()
++	select {
++	case err := <-result:
++		if err == nil {
++			t.Fatal("cancelled Git did not prevent application")
++		}
++	case <-time.After(time.Second):
++		<-result
++		t.Fatal("Git kept the delegated review blocked after cancellation")
++	}
++	if gitOutputIn(t, app.Root, "rev-parse", "HEAD") != input.Base || !fileExists(wt) || fileExists(app.mergeLockPath()) {
++		t.Fatal("cancelled review changed its target or retained its merge lock")
++	}
++}
+diff --git a/worktree/diff.go b/worktree/diff.go
+index 6ed20479f242862c17b4a4e756746688bfbdf5e9..b43be3c81455ee259aa54bb364ee07c55fe01840 100644
+--- a/worktree/diff.go
++++ b/worktree/diff.go
+@@ -48,6 +48,10 @@ func discoverBaseBranch(repoPath string) string {
+ 	if err != nil {
+ 		return "main"
+ 	}
++	return baseBranchFromRemoteHEAD(ref)
++}
++
++func baseBranchFromRemoteHEAD(ref string) string {
+ 	// ref looks like "refs/remotes/origin/main" — extract branch name.
+ 	if name := strings.TrimPrefix(ref, "refs/remotes/origin/"); name != ref {
+ 		// Guard against ref names starting with "-" which git would

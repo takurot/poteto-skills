@@ -54,11 +54,12 @@ item complete, and removed the worker branch and worktree. HTTP control stayed
 disabled.
 
 The native recovery tests also verified a stale merge lock and a persisted
-receipt after ref publication. The binary from the independent offline distribution build matched the tested
-binary byte for byte. The Codex loopback probe also loaded the generated
+receipt after ref publication. They also checked that a no-commit worker stays
+pending and that cancellation preserves an applied receipt for restart. The
+independent offline build matched the tested binary byte for byte. The Codex loopback probe also loaded the generated
 plugin only on explicit invocation.
 
 | Input | SHA-256 |
 | --- | --- |
-| Delegation patch | `407df0774982f36e164e6014f76c9d52d4cb9a7c7c4ffaaf5fafb2e24023f6ca` |
-| Tested Noodle binary | `ec6f3733d804132e35c26c25f462aef666f55472920fec53f2ae6b41040d7138` |
+| Delegation patch | `b1aceeab158dac0a03abd292c23003e4f543bc8ab12839f330c3770d30b3658f` |
+| Tested Noodle binary | `7ef7b710bbda4d239c54be4a79cae4952bed91c312bbf32dd32705bf43d7bf03` |
