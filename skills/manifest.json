@@ -1727,7 +1727,7 @@
     {
       "name": "noodle",
       "variant": "noodle",
-      "version": "0.1.0+poteto.9a584b0",
+      "version": "0.1.0+poteto.83b61f2",
       "category": "Developer Tools",
       "skills": [
         "noodle"
@@ -3921,12 +3921,14 @@
     "codex-plugins/morpho/skills/safe-transactions/LICENSE": "00db03c726541a6da78c37b960f7e0c2d426f261873b8cfb6b375d0ac5226651",
     "codex-plugins/morpho/skills/safe-transactions/SKILL.md": "a092ca17d31f63b8291a13e0e84fba8dd95edf629c1e7ca644e006a8679e87fa",
     "codex-plugins/morpho/skills/safe-transactions/agents/openai.yaml": "fc79d2d8ce73fed34e6c628864e11ad1fc05e3786f0d87e8c516e5182e0c526b",
-    "codex-plugins/noodle/.codex-plugin/plugin.json": "42c21e8ed6b5253fa15b269c1cb4b9fba2cc617a8af06ee7c4605a40045161ea",
+    "codex-plugins/noodle/.codex-plugin/plugin.json": "80a48235246049874bab9eb2d52148d69b5c2cc617f9d47ac3af77673c6c86b0",
     "codex-plugins/noodle/LICENSE": "ef5097ba1d3e7536145a2858e6e8dc3f54812f3eaa8032d3acfbeca19d0516b0",
-    "codex-plugins/noodle/scripts/noodle_project.py": "11a76a11c31864cca93d86154dd99d8764aeee26ef12d4eafbf0e2a6bdf75d3c",
-    "codex-plugins/noodle/skills/noodle/SKILL.md": "b0ae4cb887212f18d86eeffbaa6ccd1b084a720a79d3c0f8153e3023ae8e7b22",
+    "codex-plugins/noodle/scripts/noodle_delegation.py": "2f6f717c9d4f66de5b0bf87279813f963ea04cf43e088ee05ad431d9ff411082",
+    "codex-plugins/noodle/scripts/noodle_project.py": "b56f1151cb8901cba086449dc604d4c0f91db2603edb09371bb214a92f450c0c",
+    "codex-plugins/noodle/scripts/noodle_review_run.py": "8b616ad5046d169046b8578eacdcf4e54754e3cc6687e412f5c858e816a6c415",
+    "codex-plugins/noodle/skills/noodle/SKILL.md": "aa9a5309899f0e6ff89f7ef31e2c361b40863fad55b7fdae232722c9a74acb88",
     "codex-plugins/noodle/skills/noodle/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
-    "codex-plugins/noodle/templates/backlog.py": "326e059fb544ed03417570a3c021905c05c360d0423e9812a484c301acaf5dfe",
+    "codex-plugins/noodle/templates/backlog.py": "3f422ed8f6b965501946393acf762e671760bd49a4dabe49578f1c1a6b12f699",
     "codex-plugins/noodle/templates/execute/SKILL.md": "d38bcdab6ef989d30376a5437df6696d5487d6f23f392454f294477a74c8c788",
     "codex-plugins/noodle/templates/schedule/SKILL.md": "5e12eed455c0d1885dcea666840e11f24c3867eeb3694f072dd0b819c6a3f6c0",
     "codex-plugins/noodle/templates/todo/SKILL.md": "e4ce3be27e156c8fb15fb22b4cca8c60477c307f6a656b1816e5f9849f040c7a",

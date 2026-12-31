@@ -17,7 +17,9 @@ SOURCE_REPOSITORY = "https://github.com/poteto/noodle"
 SOURCE_REVISION = "eaa1d5cce36f73e33e81d4855bb2fc47e33d0b24"
 PATCH_PATH = ROOT / "docs/evidence/issue-85-noodle-v0.1.5.patch"
 PATCH_SHA256 = "c415311fdbe85e076ba1788015e0e868d82a6c00dcdb784571d03926e126ce07"
-NOODLE_SHA256 = "a8bbba6708106d19b204f05aadcd4dc06489766f40e6d276f9abbc544a736632"
+DELEGATED_PATCH_PATH = ROOT / "docs/evidence/issue-90-noodle.patch"
+DELEGATED_PATCH_SHA256 = "77e516e0645e7371b28a0967affe3c8e320c8407d1aac5e74c6610442ed4507c"
+NOODLE_SHA256 = "b86e762058dea54ae0534d843cee549c72f2e2231b83993865348c9ddcf8d3a4"
 GO_VERSION = "1.27.5"
 PLATFORM = "darwin/arm64"
 BUILD_FLAGS = ("-trimpath", "-buildvcs=false")
@@ -48,9 +50,12 @@ def build(source: Path, go: Path, module_cache: Path, output: Path) -> None:
     if not module_cache.is_absolute() or not module_cache.is_dir():
         raise ValueError("module cache must be an absolute path to an existing directory")
 
-    patch = PATCH_PATH.read_bytes()
-    if hashlib.sha256(patch).hexdigest() != PATCH_SHA256:
-        raise ValueError("Noodle patch SHA-256 mismatch")
+    patches = []
+    for path, expected in ((PATCH_PATH, PATCH_SHA256), (DELEGATED_PATCH_PATH, DELEGATED_PATCH_SHA256)):
+        contents = path.read_bytes()
+        if hashlib.sha256(contents).hexdigest() != expected:
+            raise ValueError("Noodle patch SHA-256 mismatch")
+        patches.append(contents)
 
     with TemporaryDirectory(prefix=".noodle-build-", dir=output.parent) as scratch:
         temp = Path(scratch)
@@ -93,15 +98,16 @@ def build(source: Path, go: Path, module_cache: Path, output: Path) -> None:
                 or not license_file.read_bytes().startswith(b"MIT License")):
             raise ValueError("pinned Noodle source must provide the MIT license")
         local_patch = temp / "noodle.patch"
-        local_patch.write_bytes(patch)
         ceiling = str(temp.resolve())
         if os.pathsep in ceiling:
             raise ValueError("output parent path contains Git ceiling separator")
-        run(
-            ["/usr/bin/git", "apply", "--", local_patch], cwd=checkout,
-            env={**env, "GIT_CEILING_DIRECTORIES": ceiling},
-            message="could not apply the pinned Noodle patch",
-        )
+        for contents in patches:
+            local_patch.write_bytes(contents)
+            run(
+                ["/usr/bin/git", "apply", "--", local_patch], cwd=checkout,
+                env={**env, "GIT_CEILING_DIRECTORIES": ceiling},
+                message="could not apply the pinned Noodle patch",
+            )
         embed = checkout / "ui/dist/client/.gitkeep"
         embed.parent.mkdir(parents=True, exist_ok=True)
         with embed.open("xb"):
@@ -123,6 +129,7 @@ def build(source: Path, go: Path, module_cache: Path, output: Path) -> None:
             "source_repository": SOURCE_REPOSITORY,
             "source_revision": SOURCE_REVISION,
             "patch_sha256": PATCH_SHA256,
+            "delegated_patch_sha256": DELEGATED_PATCH_SHA256,
             "sha256": digest,
             "platform": PLATFORM,
             "go_version": GO_VERSION,

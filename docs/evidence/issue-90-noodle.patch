@@ -1,0 +1,2160 @@
+diff --git a/cmd_start.go b/cmd_start.go
+index e30993c2e7b52deb3924193064b00854c3b5ac69..0e45d876f19e1dffcc4b99264c3cdbfeb534f2b6 100644
+--- a/cmd_start.go
++++ b/cmd_start.go
+@@ -72,6 +72,11 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
+ 		return err
+ 	}
+ 
++	startServer := shouldStartServer(app.Config.Server)
++	if loop.DelegatedStartRequested(runtimeDir) && (opts.once || startServer) {
++		return fmt.Errorf("delegated review requires the supervised loop with the server disabled")
++	}
++
+ 	lock, err := lockfile.TryLock(filepath.Join(runtimeDir, "noodle.lock"))
+ 	if err != nil {
+ 		var locked *lockfile.AlreadyLockedError
+@@ -94,7 +99,6 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
+ 		EventSink: broker,
+ 		Logger:    slog.New(apiLogger),
+ 	})
+-	startServer := shouldStartServer(app.Config.Server)
+ 
+ 	apiLogger.Info("start initialized",
+ 		"project", cwd,
+diff --git a/cmd_start_test.go b/cmd_start_test.go
+index 0bae85c500d697d2fb533b7634bf9b668e8c7f02..bba54b5e567503e09f021c3cceffc3c0e1c6fee3 100644
+--- a/cmd_start_test.go
++++ b/cmd_start_test.go
+@@ -209,3 +209,32 @@ func TestOpenBrowserClassifiesBestEffortAsWarningOnly(t *testing.T) {
+ 		t.Fatalf("error = %q, want launch failure details", envelope.Error())
+ 	}
+ }
++
++func TestRunStartRejectsAlternateDelegatedEntrypoints(t *testing.T) {
++	projectDir := t.TempDir()
++	runtimeDir := filepath.Join(projectDir, ".noodle")
++	if err := os.MkdirAll(runtimeDir, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(runtimeDir, "delegated-mode"), []byte(`{"id":"delegation"}`), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	t.Chdir(projectDir)
++	originalFactory := newStartRuntimeLoop
++	fakeLoop := &fakeStartLoop{}
++	newStartRuntimeLoop = func(_ string, _ string, _ config.Config, _ loop.Dependencies) startRuntimeLoop {
++		return fakeLoop
++	}
++	t.Cleanup(func() { newStartRuntimeLoop = originalFactory })
++	ctx, cancel := context.WithCancel(context.Background())
++	cancel()
++	app := &App{Config: config.DefaultConfig()}
++	for _, opts := range []startOptions{{once: true}, {once: false}} {
++		if err := runStart(ctx, app, opts); err == nil || !strings.Contains(err.Error(), "delegated") {
++			t.Fatalf("delegated alternate entrypoint did not fail closed: %v", err)
++		}
++	}
++	if fakeLoop.cycles != 0 || fakeLoop.runs != 0 {
++		t.Fatal("delegated alternate entrypoint started the loop")
++	}
++}
+diff --git a/loop/control.go b/loop/control.go
+index 5fd7d74499759bb924eca35358ab3c056905c681..a549e547e8359a9723a120b65dd77af4ff3a100c 100644
+--- a/loop/control.go
++++ b/loop/control.go
+@@ -77,6 +77,9 @@ func (l *Loop) hydrateProcessedCommands() error {
+ }
+ 
+ func (l *Loop) processControlCommands() error {
++	if l.delegatedDir != "" {
++		return fmt.Errorf("ordinary control is disabled for delegated review")
++	}
+ 	controlPath, ackPath, lockPath := l.controlPaths()
+ 	if err := os.MkdirAll(l.runtimeDir, 0o755); err != nil {
+ 		return fmt.Errorf("create runtime directory: %w", err)
+@@ -238,6 +241,9 @@ func (l *Loop) applyControlCommand(cmd ControlCommand) ControlAck {
+ }
+ 
+ func (l *Loop) dispatchControlCommand(cmd ControlCommand) error {
++	if l.delegatedDir != "" {
++		return fmt.Errorf("ordinary control is disabled for delegated review")
++	}
+ 	switch stringx.Normalize(cmd.Action) {
+ 	case "pause":
+ 		return l.controlPause()
+diff --git a/loop/control_review.go b/loop/control_review.go
+index 5223aab18aadcd2fa3aa1b7fc7bee6aa3c307441..3cb491efa778899abadc6341455373e16d00a44f 100644
+--- a/loop/control_review.go
++++ b/loop/control_review.go
+@@ -101,6 +101,10 @@ func (l *Loop) mergeReviewedCook(cook *cookHandle, approval worktree.MergeOpts)
+ 	if err := l.deps.Worktree.Merge(cook.worktreeName, approval); err != nil {
+ 		return fmt.Errorf("merge reviewed Codex commit: %w", err)
+ 	}
++	return l.finishReviewedCook(context.Background(), cook)
++}
++
++func (l *Loop) finishReviewedCook(ctx context.Context, cook *cookHandle) error {
+ 	l.emitEvent(ingest.EventStageCompleted, map[string]any{
+ 		"order_id":    cook.orderID,
+ 		"stage_index": cook.stageIndex,
+@@ -110,7 +114,7 @@ func (l *Loop) mergeReviewedCook(cook *cookHandle, approval worktree.MergeOpts)
+ 		"order_id":    cook.orderID,
+ 		"stage_index": cook.stageIndex,
+ 	})
+-	if err := l.advanceAndPersist(context.Background(), cook); err != nil {
++	if err := l.advanceAndPersist(ctx, cook); err != nil {
+ 		return err
+ 	}
+ 	delete(l.cooks.pendingReview, cook.orderID)
+diff --git a/loop/cook_completion.go b/loop/cook_completion.go
+index cfb921023095e18384d3bf66f849780b6b35c058..8d63867991f951e31d8ca30e025ca5bf71bbc84a 100644
+--- a/loop/cook_completion.go
++++ b/loop/cook_completion.go
+@@ -325,7 +325,7 @@ func (l *Loop) advanceAndPersist(ctx context.Context, cook *cookHandle, message
+ 		}
+ 		// Final stage of a non-failing order — fire adapter "done".
+ 		if _, err := l.deps.Adapter.Run(ctx, "backlog", "done", adapter.RunOptions{Args: []string{cook.orderID}}); err != nil {
+-			if !isMissingAdapter(err) {
++			if l.delegatedDir != "" || !isMissingAdapter(err) {
+ 				return err
+ 			}
+ 		}
+diff --git a/loop/cook_merge.go b/loop/cook_merge.go
+index 958613bc8943d9fa30d65310ab4a0177e4a2431e..0035a7f60765a11e70d8a5e8f34b5a22c4beeae9 100644
+--- a/loop/cook_merge.go
++++ b/loop/cook_merge.go
+@@ -20,6 +20,9 @@ import (
+ 
+ // mergeCookWorktree merges the cook's worktree to main.
+ func (l *Loop) mergeCookWorktree(ctx context.Context, cook *cookHandle) error {
++	if l.delegatedDir != "" {
++		return fmt.Errorf("ordinary merges are disabled for delegated review")
++	}
+ 	syncResult, hasSyncResult, err := l.readSessionSyncResult(cook.session.ID())
+ 	if err != nil {
+ 		return err
+diff --git a/loop/cook_spawn.go b/loop/cook_spawn.go
+index c474c7f3d682c71da547c863ff8629031890edd7..12e6149b43db3677d4ad17e15feed5610b791b19 100644
+--- a/loop/cook_spawn.go
++++ b/loop/cook_spawn.go
+@@ -42,6 +42,16 @@ func (l *Loop) atMaxConcurrency() bool {
+ }
+ 
+ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Order, opts spawnOptions) error {
++	if l.delegatedDir != "" {
++		local := nonEmpty(cand.Stage.Runtime, "process") == "process"
++		codex := nonEmpty(cand.Stage.Provider, l.config.Routing.Defaults.Provider) == "codex"
++		schedule := cand.OrderID == scheduleOrderID && isScheduleStage(cand.Stage)
++		implementation := cand.OrderID == l.delegatedLease.OrderID && cand.StageIndex == 0 &&
++			len(order.Stages) == 1 && !isScheduleStage(cand.Stage)
++		if !local || !codex || (!schedule && !implementation) {
++			return fmt.Errorf("delegated review refuses an out-of-scope dispatch")
++		}
++	}
+ 	if isScheduleStage(cand.Stage) {
+ 		return l.spawnSchedule(ctx, order, opts.attempt, opts.resume)
+ 	}
+@@ -279,7 +289,11 @@ func (l *Loop) ensureWorktree(name string) (bool, error) {
+ 		return false, fmt.Errorf("stat worktree path %s: %w", path, err)
+ 	}
+ 
+-	if err := l.deps.Worktree.Create(name); err != nil {
++	var options []worktree.CreateOpts
++	if l.delegatedDir != "" {
++		options = []worktree.CreateOpts{{Isolated: true}}
++	}
++	if err := l.deps.Worktree.Create(name, options...); err != nil {
+ 		if isWorktreeAlreadyExistsError(err) {
+ 			return false, nil
+ 		}
+diff --git a/loop/delegated_authority.go b/loop/delegated_authority.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..373b4e3ceb9982ebf76d4046d8dbe7ca0fe2da9b
+--- /dev/null
++++ b/loop/delegated_authority.go
+@@ -0,0 +1,292 @@
++package loop
++
++import (
++	"bytes"
++	"context"
++	"crypto/sha256"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"os"
++	"path/filepath"
++	"regexp"
++	"runtime"
++	"strings"
++	"time"
++)
++
++const delegatedDirEnv = "NOODLE_DELEGATED_DIR"
++
++var (
++	delegatedComponent = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
++	delegatedDigest    = regexp.MustCompile(`^[a-f0-9]{64}$`)
++)
++
++type delegationLease struct {
++	ID           string `json:"id"`
++	Project      string `json:"project"`
++	Issue        int    `json:"issue"`
++	OrderID      string `json:"order_id"`
++	TargetRef    string `json:"target_ref"`
++	PolicyDigest string `json:"policy_digest"`
++	ExpiresAt    int64  `json:"expires_at"`
++	Revoked      bool   `json:"revoked"`
++}
++
++type delegatedApply struct {
++	DelegationID      string `json:"delegation_id"`
++	OperationID       string `json:"operation_id"`
++	OrderID           string `json:"order_id"`
++	WorkerSessionID   string `json:"worker_session_id"`
++	ReviewerSessionID string `json:"reviewer_session_id"`
++	WorkerName        string `json:"worker_name"`
++	Commit            string `json:"commit"`
++	TargetRef         string `json:"target_ref"`
++	Base              string `json:"base"`
++	PolicyDigest      string `json:"policy_digest"`
++	TestDigest        string `json:"test_digest"`
++	OCRDigest         string `json:"ocr_digest"`
++}
++
++type delegatedResult struct {
++	OperationID   string `json:"operation_id"`
++	Status        string `json:"status"`
++	RequestDigest string `json:"request_digest"`
++}
++
++// DelegatedStartRequested reports whether a start must obey delegated mode.
++func DelegatedStartRequested(runtimeDir string) bool {
++	_, err := os.Lstat(filepath.Join(runtimeDir, "delegated-mode"))
++	return !errors.Is(err, os.ErrNotExist) || os.Getenv(delegatedDirEnv) != ""
++}
++
++func delegatedPlatform() bool {
++	return runtime.GOOS == "darwin" && runtime.GOARCH == "arm64"
++}
++
++func (l *Loop) configureDelegation(ctx context.Context) error {
++	if !DelegatedStartRequested(l.runtimeDir) {
++		return nil
++	}
++	dir := os.Getenv(delegatedDirEnv)
++	if dir == "" {
++		return fmt.Errorf("delegated review requires the trusted launcher")
++	}
++	if !delegatedPlatform() {
++		return fmt.Errorf("delegated review requires macOS arm64")
++	}
++	manager, ok := l.deps.Worktree.(delegatedWorktreeManager)
++	if !ok {
++		return fmt.Errorf("delegated worktree integration is unavailable")
++	}
++	project, err := filepath.EvalSymlinks(l.projectDir)
++	if err != nil || !filepath.IsAbs(project) || project != manager.DelegatedProjectRoot() {
++		return fmt.Errorf("delegated review requires a canonical Git checkout")
++	}
++	resolved, err := filepath.EvalSymlinks(dir)
++	if err != nil || !filepath.IsAbs(dir) || resolved != dir || delegatedPathsOverlap(project, dir) {
++		return fmt.Errorf("delegated authority must be external and canonical")
++	}
++	if l.config.Mode != "supervised" || l.config.Concurrency.MaxConcurrency != 1 {
++		return fmt.Errorf("delegated review requires supervised mode and one worker")
++	}
++	if l.config.Routing.Defaults.Provider != "codex" || l.config.Runtime.Default != "process" {
++		return fmt.Errorf("delegated review requires local Codex")
++	}
++	var lease delegationLease
++	if err := withDelegatedLock(ctx, dir, func() error {
++		if err := loadDelegationLease(dir, project, &lease); err != nil {
++			return err
++		}
++		return l.verifyDelegationMarker(lease.ID, dir)
++	}); err != nil {
++		return err
++	}
++	l.delegatedDir, l.delegatedProject, l.delegatedLease = dir, project, lease
++	return nil
++}
++
++type delegationMarker struct {
++	ID            string `json:"id"`
++	Authority     string `json:"authority"`
++	AdapterDigest string `json:"adapter_digest"`
++}
++
++func (l *Loop) verifyDelegationMarker(id, authority string) error {
++	var marker delegationMarker
++	if err := readDelegatedFile(l.runtimeDir, "delegated-mode", &marker); err != nil || marker.ID != id || marker.Authority != authority {
++		return fmt.Errorf("delegated review requires the matching trusted runtime marker")
++	}
++	backlog := l.config.Adapters["backlog"]
++	scripts := backlog.Scripts
++	sum := sha256.Sum256([]byte(scripts["sync"] + "\n" + scripts["done"]))
++	if len(l.config.Adapters) != 1 || backlog.Skill != "todo" || len(scripts) != 4 ||
++		scripts["sync"] == "" || scripts["done"] == "" || scripts["add"] != "false" || scripts["edit"] != "false" ||
++		marker.AdapterDigest != fmt.Sprintf("%x", sum) {
++		return fmt.Errorf("delegated review requires the pinned backlog adapter")
++	}
++	return nil
++}
++
++func delegatedPathsOverlap(first, second string) bool {
++	firstInfo, firstErr := os.Stat(first)
++	secondInfo, secondErr := os.Stat(second)
++	if firstErr != nil || secondErr != nil {
++		return true
++	}
++	return delegatedAncestor(first, secondInfo) || delegatedAncestor(second, firstInfo)
++}
++
++func delegatedAncestor(path string, target os.FileInfo) bool {
++	for {
++		info, err := os.Stat(path)
++		if err != nil || os.SameFile(info, target) {
++			return true
++		}
++		parent := filepath.Dir(path)
++		if parent == path {
++			return false
++		}
++		path = parent
++	}
++}
++
++func loadDelegationLease(dir, project string, lease *delegationLease) error {
++	wire := struct {
++		*delegationLease
++		Revoked *bool `json:"revoked"`
++	}{delegationLease: lease}
++	if err := readDelegatedFile(dir, "lease.json", &wire); err != nil {
++		return err
++	}
++	if wire.Revoked == nil {
++		return fmt.Errorf("delegated lease lacks an explicit revocation state")
++	}
++	lease.Revoked = *wire.Revoked
++	var repository []uint64
++	if err := readDelegatedFile(dir, "repository.json", &repository); err != nil {
++		return err
++	}
++	if len(repository) != 4 || !delegatedDirectoryMatches(project, repository[0], repository[1]) ||
++		!delegatedDirectoryMatches(filepath.Join(project, ".git"), repository[2], repository[3]) {
++		return fmt.Errorf("delegated review requires the original Git checkout")
++	}
++	if lease.Project != project || lease.Issue < 1 || lease.ExpiresAt < 1 ||
++		!delegatedComponent.MatchString(lease.ID) || !delegatedComponent.MatchString(lease.OrderID) ||
++		!strings.HasPrefix(lease.TargetRef, "refs/heads/") || lease.TargetRef == "refs/heads/" ||
++		!delegatedDigest.MatchString(lease.PolicyDigest) {
++		return fmt.Errorf("invalid delegated lease")
++	}
++	return nil
++}
++
++func withDelegatedLock(ctx context.Context, dir string, fn func() error) error {
++	st, err := os.Lstat(dir)
++	if err != nil || !st.IsDir() || st.Mode().Perm()&0o077 != 0 {
++		return fmt.Errorf("delegated authority must be a private real directory")
++	}
++	lock, err := openDelegatedFile(dir, "authority.lock", os.O_RDWR)
++	if err != nil {
++		return err
++	}
++	defer lock.Close()
++	wait, cancel := context.WithTimeout(ctx, 3*time.Second)
++	defer cancel()
++	tick := time.NewTicker(25 * time.Millisecond)
++	defer tick.Stop()
++	for wait.Err() == nil {
++		acquired, err := tryDelegatedFileLock(lock.Fd())
++		if err != nil {
++			return fmt.Errorf("lock delegated authority: %w", err)
++		}
++		if acquired {
++			defer releaseFileLock(lock.Fd())
++			if err := ctx.Err(); err != nil {
++				return err
++			}
++			return fn()
++		}
++		select {
++		case <-wait.Done():
++		case <-tick.C:
++		}
++	}
++	return fmt.Errorf("lock delegated authority: %w", wait.Err())
++}
++
++func openDelegatedFile(dir, name string, flags int) (*os.File, error) {
++	path := filepath.Join(dir, name)
++	before, err := os.Lstat(path)
++	if err != nil {
++		return nil, err
++	}
++	if !before.Mode().IsRegular() || before.Mode().Perm()&0o077 != 0 {
++		return nil, fmt.Errorf("%s must be a private regular file", name)
++	}
++	file, err := os.OpenFile(path, flags, 0)
++	if err != nil {
++		return nil, err
++	}
++	after, err := file.Stat()
++	if err != nil || !os.SameFile(before, after) {
++		file.Close()
++		return nil, fmt.Errorf("%s changed while opening", name)
++	}
++	return file, nil
++}
++
++func readDelegatedFile(dir, name string, out any) error {
++	const maxSize = 16 << 10
++	file, err := openDelegatedFile(dir, name, os.O_RDONLY)
++	if err != nil {
++		return err
++	}
++	defer file.Close()
++	body, err := io.ReadAll(io.LimitReader(file, maxSize+1))
++	if err != nil || len(body) > maxSize {
++		return fmt.Errorf("could not read a bounded %s", name)
++	}
++	decoder := json.NewDecoder(bytes.NewReader(body))
++	decoder.DisallowUnknownFields()
++	if err := decoder.Decode(out); err != nil {
++		return fmt.Errorf("invalid %s", name)
++	}
++	var extra json.RawMessage
++	if err := decoder.Decode(&extra); err != io.EOF {
++		return fmt.Errorf("invalid trailing data in %s", name)
++	}
++	return nil
++}
++
++func writeDelegatedResult(dir string, result delegatedResult) error {
++	data, err := json.Marshal(result)
++	if err != nil {
++		return err
++	}
++	file, err := os.CreateTemp(dir, "result-*.tmp")
++	if err != nil {
++		return err
++	}
++	defer os.Remove(file.Name())
++	if _, err := file.Write(append(data, '\n')); err != nil {
++		file.Close()
++		return err
++	}
++	if err := file.Sync(); err != nil {
++		file.Close()
++		return err
++	}
++	if err := file.Close(); err != nil {
++		return err
++	}
++	if err := os.Rename(file.Name(), filepath.Join(dir, "result.json")); err != nil {
++		return err
++	}
++	parent, err := os.Open(dir)
++	if err != nil {
++		return err
++	}
++	defer parent.Close()
++	return parent.Sync()
++}
+diff --git a/loop/delegated_control.go b/loop/delegated_control.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b9a9a43e09628db1eb903640f959a0c1c5e8c59
+--- /dev/null
++++ b/loop/delegated_control.go
+@@ -0,0 +1,250 @@
++package loop
++
++import (
++	"context"
++	"crypto/sha256"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"os"
++	"path/filepath"
++	"time"
++
++	"github.com/poteto/noodle/adapter"
++	"github.com/poteto/noodle/internal/stringx"
++	"github.com/poteto/noodle/worktree"
++)
++
++type delegatedWorktreeManager interface {
++	ApplyDelegatedReview(name string, input worktree.DelegatedReview) error
++	DelegatedProjectRoot() string
++}
++
++func (l *Loop) processDelegatedApproval(ctx context.Context) (bool, error) {
++	dir := l.delegatedDir
++	var approval delegatedApply
++	var result delegatedResult
++	proceed, finalize := false, false
++	err := withDelegatedLock(ctx, dir, func() error {
++		var lease delegationLease
++		if err := loadDelegationLease(dir, l.delegatedProject, &lease); err != nil {
++			return err
++		}
++		configured := l.delegatedLease
++		configured.Revoked = lease.Revoked
++		if lease != configured {
++			return fmt.Errorf("delegated lease changed while the loop was running")
++		}
++		if err := l.verifyDelegationMarker(lease.ID, dir); err != nil {
++			return err
++		}
++		inactive := lease.Revoked || lease.ExpiresAt <= l.deps.Now().Unix()
++		if err := readDelegatedFile(dir, "apply.json", &approval); err != nil {
++			if errors.Is(err, os.ErrNotExist) {
++				proceed = !inactive && l.cooks.pendingReview[lease.OrderID] == nil
++				return nil
++			}
++			return err
++		}
++		encoded, err := json.Marshal(approval)
++		if err != nil {
++			return err
++		}
++		result = delegatedResult{
++			OperationID: approval.OperationID, RequestDigest: fmt.Sprintf("%x", sha256.Sum256(encoded)),
++		}
++		status, err := l.recoverDelegatedStatus(approval, lease, result)
++		if err != nil {
++			return err
++		}
++		switch status {
++		case "merged", "blocked":
++			return nil
++		case "applied":
++			finalize = true
++			return nil
++		case "recovering":
++			result.Status = "blocked"
++			if err := l.applyDelegatedGit(ctx, lease, approval, true); err == nil {
++				result.Status = "applied"
++			}
++		default:
++			result.Status = "blocked"
++			if err := l.validateDelegatedApproval(lease, approval); err == nil {
++				if err := l.applyDelegatedGit(ctx, lease, approval, inactive); err == nil {
++					result.Status = "applied"
++				} else if !inactive {
++					// Git may have updated the ref before synchronization failed.
++					// On the next poll only a matching receipt can advance recovery.
++					result.Status = "recovering"
++				}
++			}
++		}
++		finalize = result.Status == "applied"
++		return writeDelegatedResult(dir, result)
++	})
++	if err != nil || !finalize {
++		return proceed, err
++	}
++	// The protected result already proves the update. Keep revocation and other
++	// operator actions independent of a slow backlog finalization.
++	completion, cancel := context.WithTimeout(ctx, 20*time.Second)
++	defer cancel()
++	return false, l.finalizeDelegatedApproval(completion, approval, result)
++}
++
++func (l *Loop) recoverDelegatedStatus(approval delegatedApply, lease delegationLease, result delegatedResult) (string, error) {
++	var previous delegatedResult
++	if err := readDelegatedFile(l.delegatedDir, "result.json", &previous); err != nil {
++		if errors.Is(err, os.ErrNotExist) {
++			return "", nil
++		}
++		return "", err
++	}
++	if previous.OperationID != result.OperationID || previous.RequestDigest != result.RequestDigest {
++		return "", fmt.Errorf("delegated operation changed after processing began")
++	}
++	switch previous.Status {
++	case "merged", "blocked", "recovering":
++		return previous.Status, nil
++	case "applied":
++		verifier, ok := l.deps.Worktree.(interface {
++			VerifyDelegatedReview(string, worktree.DelegatedReview) error
++		})
++		if !ok || verifier.VerifyDelegatedReview(approval.WorkerName, delegatedGitReview(lease, approval, true)) != nil {
++			previous.Status = "blocked"
++			return previous.Status, writeDelegatedResult(l.delegatedDir, previous)
++		}
++		return previous.Status, nil
++	default:
++		return "", fmt.Errorf("invalid delegated operation result")
++	}
++}
++
++func (l *Loop) validateDelegatedApproval(lease delegationLease, approval delegatedApply) error {
++	if approval.DelegationID != lease.ID || approval.OrderID != lease.OrderID ||
++		approval.TargetRef != lease.TargetRef || approval.PolicyDigest != lease.PolicyDigest ||
++		!delegatedDigest.MatchString(approval.OperationID) || !delegatedComponent.MatchString(approval.WorkerName) ||
++		!delegatedComponent.MatchString(approval.WorkerSessionID) ||
++		!delegatedComponent.MatchString(approval.ReviewerSessionID) || approval.ReviewerSessionID == approval.WorkerSessionID ||
++		!gitObjectID.MatchString(approval.Base) || !gitObjectID.MatchString(approval.Commit) ||
++		!delegatedDigest.MatchString(approval.TestDigest) || !delegatedDigest.MatchString(approval.OCRDigest) {
++		return fmt.Errorf("delegated approval does not match its lease and evidence")
++	}
++
++	pending := l.cooks.pendingReview[approval.OrderID]
++	if pending == nil || pending.reason != "merge requires review" || pending.sessionID != approval.WorkerSessionID || pending.worktreeName != approval.WorkerName ||
++		stringx.Normalize(nonEmpty(pending.stage.Provider, l.config.Routing.Defaults.Provider)) != "codex" {
++		return fmt.Errorf("delegated approval does not match the pending Codex review")
++	}
++	exists, err := l.delegatedOrder(approval.OrderID, pending)
++	if err != nil {
++		return err
++	}
++	if !exists {
++		return fmt.Errorf("delegated approval does not have an implementation order")
++	}
++	spawn, err := os.ReadFile(filepath.Join(l.runtimeDir, "sessions", approval.WorkerSessionID, "spawn.json"))
++	var session struct {
++		ID           string `json:"session_id"`
++		Provider     string `json:"provider"`
++		Runtime      string `json:"runtime"`
++		WorktreePath string `json:"worktree_path"`
++	}
++	if err != nil || json.Unmarshal(spawn, &session) != nil || session.ID != approval.WorkerSessionID ||
++		session.Provider != "codex" || session.Runtime != "process" || session.WorktreePath != pending.worktreePath {
++		return fmt.Errorf("delegated approval requires the recorded local Codex session")
++	}
++	return nil
++}
++
++func (l *Loop) applyDelegatedGit(ctx context.Context, lease delegationLease, approval delegatedApply, recoverOnly bool) error {
++	review := delegatedGitReview(lease, approval, recoverOnly)
++	review.Context = ctx
++	if err := l.deps.Worktree.(delegatedWorktreeManager).ApplyDelegatedReview(approval.WorkerName, review); err != nil {
++		// The underlying Git error can include project data; preserve review for manual resolution.
++		return fmt.Errorf("Git could not apply the delegated approval safely")
++	}
++	return nil
++}
++
++func delegatedGitReview(lease delegationLease, approval delegatedApply, recoverOnly bool) worktree.DelegatedReview {
++	return worktree.DelegatedReview{
++		OperationID: approval.OperationID, TargetRef: approval.TargetRef,
++		Base: approval.Base, Commit: approval.Commit, ExpiresAt: lease.ExpiresAt, RecoverOnly: recoverOnly,
++	}
++}
++
++func (l *Loop) delegatedOrder(id string, pending *pendingReviewCook) (bool, error) {
++	orders, err := l.currentOrders()
++	if err != nil {
++		return false, err
++	}
++	for _, order := range orders.Orders {
++		if order.ID != id {
++			continue
++		}
++		if pending == nil || order.Status != OrderStatusActive || len(order.Stages) != 1 ||
++			pending.stageIndex != 0 ||
++			(order.Stages[0].Status != StageStatusActive && order.Stages[0].Status != StageStatusPending) ||
++			pending.stageDigest == "" || delegatedStageDigest(order.Stages[0], order.Plan) != pending.stageDigest {
++			return false, fmt.Errorf("delegated review requires the unchanged active implementation stage")
++		}
++		return true, nil
++	}
++	return false, nil
++}
++
++func delegatedStageDigest(stage Stage, plan []string) string {
++	stage.Status = ""
++	if len(plan) == 0 {
++		plan = nil
++	}
++	encoded, err := json.Marshal(struct {
++		Stage Stage
++		Plan  []string
++	}{stage, plan})
++	if err != nil {
++		return ""
++	}
++	return fmt.Sprintf("%x", sha256.Sum256(encoded))
++}
++
++func (l *Loop) delegatedCook(pending *pendingReviewCook) *cookHandle {
++	return &cookHandle{
++		cookIdentity: pending.cookIdentity,
++		orderStatus:  OrderStatusActive,
++		worktreeName: pending.worktreeName,
++		worktreePath: pending.worktreePath,
++		session:      &adoptedSession{id: pending.sessionID, status: "completed"},
++	}
++}
++
++func (l *Loop) finalizeDelegatedApproval(ctx context.Context, approval delegatedApply, result delegatedResult) error {
++	pending := l.cooks.pendingReview[approval.OrderID]
++	exists, err := l.delegatedOrder(approval.OrderID, pending)
++	if err != nil {
++		return err
++	}
++	if exists {
++		if pending == nil || pending.sessionID != approval.WorkerSessionID || pending.worktreeName != approval.WorkerName {
++			return fmt.Errorf("applied delegated review no longer matches the order")
++		}
++		if err := l.finishReviewedCook(ctx, l.delegatedCook(pending)); err != nil {
++			return err
++		}
++	} else {
++		// The order may have been removed just before restart, before the
++		// backlog adapter could mark it done. This operation is idempotent.
++		if _, err := l.deps.Adapter.Run(ctx, "backlog", "done",
++			adapter.RunOptions{Args: []string{approval.OrderID}}); err != nil {
++			return err
++		}
++		delete(l.cooks.pendingReview, approval.OrderID)
++		if err := l.writePendingReview(); err != nil {
++			return err
++		}
++	}
++	result.Status = "merged"
++	return writeDelegatedResult(l.delegatedDir, result)
++}
+diff --git a/loop/delegated_control_test.go b/loop/delegated_control_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..3cba5682c48fee04001fcc50c792fdb219afeefb
+--- /dev/null
++++ b/loop/delegated_control_test.go
+@@ -0,0 +1,457 @@
++package loop
++
++import (
++	"context"
++	"crypto/sha256"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/poteto/noodle/worktree"
++)
++
++func TestDelegatedSentinelFailsClosedWithoutTrustedLauncher(t *testing.T) {
++	l := newControlTestLoop(t, &fakeWorktree{}, newMockRuntime())
++	t.Setenv("NOODLE_DELEGATED_DIR", "")
++	if err := os.WriteFile(filepath.Join(l.runtimeDir, "delegated-mode"), nil, 0o600); err != nil {
++		t.Fatal(err)
++	}
++	ctx, cancel := context.WithCancel(context.Background())
++	cancel()
++	err := l.Run(ctx)
++	if err == nil || !strings.Contains(err.Error(), "delegated") {
++		t.Fatalf("an ordinary launch must refuse delegated runtime state, got %v", err)
++	}
++}
++
++type delegatedTestWorktree struct {
++	*fakeWorktree
++	applies  []worktree.DelegatedReview
++	worker   string
++	root     string
++	verifies int
++	err      error
++	receipt  bool
++}
++
++func (w *delegatedTestWorktree) ApplyDelegatedReview(worker string, approval worktree.DelegatedReview) error {
++	w.applies = append(w.applies, approval)
++	w.worker = worker
++	if approval.RecoverOnly && !w.receipt {
++		return errors.New("missing exact native receipt")
++	}
++	return w.err
++}
++
++func (w *delegatedTestWorktree) DelegatedProjectRoot() string { return w.root }
++
++func (w *delegatedTestWorktree) VerifyDelegatedReview(_ string, _ worktree.DelegatedReview) error {
++	w.verifies++
++	if !w.receipt {
++		return errors.New("missing exact native receipt")
++	}
++	return nil
++}
++
++func processTestDelegatedApproval(l *Loop) error {
++	_, err := l.processDelegatedApproval(context.Background())
++	return err
++}
++
++func delegatedFixture(t *testing.T) (*Loop, *delegatedTestWorktree, string, delegationLease, delegatedApply) {
++	t.Helper()
++	if !delegatedPlatform() {
++		t.Skip("delegated approval requires macOS arm64")
++	}
++	l := newControlTestLoop(t, &fakeWorktree{}, newMockRuntime())
++	l.config.Mode = "supervised"
++	l.config.Concurrency.MaxConcurrency = 1
++	wt := &delegatedTestWorktree{fakeWorktree: &fakeWorktree{}}
++	l.deps.Worktree = wt
++	l.config.Routing.Defaults.Provider = "codex"
++	backlog := l.config.Adapters["backlog"]
++	backlog.Skill = "todo"
++	backlog.Scripts["add"], backlog.Scripts["edit"] = "false", "false"
++	l.config.Adapters["backlog"] = backlog
++	orders, err := readOrders(l.deps.OrdersFile)
++	if err != nil {
++		t.Fatal(err)
++	}
++	orders.Orders[0].Stages[0].Provider = "codex"
++	if err := l.writeOrdersState(orders); err != nil {
++		t.Fatal(err)
++	}
++	pending := l.cooks.pendingReview["42"]
++	pending.stage.Provider = "codex"
++	pending.reason = "merge requires review"
++	pending.stageDigest = delegatedStageDigest(pending.stage, pending.plan)
++	l.projectDir, _ = filepath.EvalSymlinks(l.projectDir)
++	wt.root = l.projectDir
++	git := filepath.Join(l.projectDir, ".git")
++	if err := os.Mkdir(git, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	sessionDir := filepath.Join(l.runtimeDir, "sessions", pending.sessionID)
++	if err := os.MkdirAll(sessionDir, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	writeDelegatedFixture(t, filepath.Join(sessionDir, "spawn.json"), map[string]string{
++		"session_id": pending.sessionID, "runtime": "process", "provider": "codex",
++		"worktree_path": pending.worktreePath,
++	})
++	dir, err := filepath.EvalSymlinks(t.TempDir())
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Chmod(dir, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("NOODLE_DELEGATED_DIR", dir)
++	if err := os.WriteFile(filepath.Join(l.runtimeDir, "delegated-mode"), nil, 0o600); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(dir, "authority.lock"), nil, 0o600); err != nil {
++		t.Fatal(err)
++	}
++	digest := strings.Repeat("a", 64)
++	lease := delegationLease{ID: "id-90", Project: l.projectDir, Issue: 90, OrderID: "42", TargetRef: "refs/heads/main", PolicyDigest: digest, ExpiresAt: time.Now().Add(time.Hour).Unix()}
++	projectDevice, projectInode := delegatedDirectoryIdentity(l.projectDir)
++	gitDevice, gitInode := delegatedDirectoryIdentity(git)
++	writeDelegatedFixture(t, filepath.Join(dir, "repository.json"), []uint64{projectDevice, projectInode, gitDevice, gitInode})
++	writeDelegatedFixture(t, filepath.Join(l.runtimeDir, "delegated-mode"), delegationMarker{
++		ID: lease.ID, Authority: dir,
++		AdapterDigest: fmt.Sprintf("%x", sha256.Sum256([]byte(backlog.Scripts["sync"]+"\n"+backlog.Scripts["done"]))),
++	})
++	request := delegatedApply{
++		DelegationID: lease.ID, OperationID: strings.Repeat("b", 64), OrderID: "42",
++		WorkerSessionID: "sess-42", ReviewerSessionID: "review-1", WorkerName: "42-0-execute",
++		Commit: strings.Repeat("c", 40), TargetRef: lease.TargetRef, Base: strings.Repeat("d", 40),
++		PolicyDigest: digest, TestDigest: digest, OCRDigest: digest,
++	}
++	writeDelegatedFixture(t, filepath.Join(dir, "lease.json"), lease)
++	if err := l.configureDelegation(context.Background()); err != nil {
++		t.Fatalf("configure: %v", err)
++	}
++	return l, wt, dir, lease, request
++}
++
++func writeDelegatedFixture(t *testing.T, path string, data any) {
++	t.Helper()
++	encoded, err := json.Marshal(data)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err = os.WriteFile(path, encoded, 0o600); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestDelegatedModeRejectsOrdinaryControlAndAppliesOnlyTypedAuthorization(t *testing.T) {
++	l, wt, dir, _, request := delegatedFixture(t)
++	for _, action := range []string{"merge", "requeue", "mode", "advance", "resume", "reject"} {
++		ack := l.applyControlCommand(ControlCommand{
++			ID: "legacy-" + action, Action: action, OrderID: "42", Value: "auto",
++			ExpectedCommit: request.Commit, ExpectedTarget: "main",
++		})
++		if ack.Status != "error" {
++			t.Fatalf("legacy %s returned %q", action, ack.Status)
++		}
++	}
++	if l.config.Mode != "supervised" || len(wt.merged) != 0 || len(wt.applies) != 0 {
++		t.Fatal("ordinary control modified delegated state")
++	}
++
++	writeDelegatedFixture(t, filepath.Join(dir, "apply.json"), request)
++	for range 2 {
++		if err := processTestDelegatedApproval(l); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if len(wt.applies) != 1 || wt.worker != request.WorkerName || wt.applies[0].Commit != request.Commit ||
++		wt.applies[0].TargetRef != request.TargetRef || wt.applies[0].Base != request.Base {
++		t.Fatalf("expected exactly one scoped apply, got %+v", wt.applies)
++	}
++	items, err := ReadPendingReview(l.runtimeDir)
++	if err != nil || len(items) != 0 {
++		t.Fatalf("completed review remains pending: %+v %v", items, err)
++	}
++	var result delegatedResult
++	if err := readDelegatedFile(dir, "result.json", &result); err != nil || result.Status != "merged" {
++		t.Fatalf("expected merged result, got %+v %v", result, err)
++	}
++}
++
++func TestDelegatedApprovalRejectsMismatchedAndRevokedRequests(t *testing.T) {
++	tests := map[string]func(*delegationLease, *delegatedApply){
++		"expired":          func(lease *delegationLease, _ *delegatedApply) { lease.ExpiresAt = 1 },
++		"revoked":          func(lease *delegationLease, _ *delegatedApply) { lease.Revoked = true },
++		"wrong task":       func(_ *delegationLease, request *delegatedApply) { request.OrderID = "43" },
++		"wrong ref":        func(_ *delegationLease, request *delegatedApply) { request.TargetRef = "refs/heads/elsewhere" },
++		"wrong policy":     func(_ *delegationLease, request *delegatedApply) { request.PolicyDigest = strings.Repeat("8", 64) },
++		"wrong worker":     func(_ *delegationLease, request *delegatedApply) { request.WorkerSessionID = "stale-worker" },
++		"same reviewer":    func(_ *delegationLease, request *delegatedApply) { request.ReviewerSessionID = request.WorkerSessionID },
++		"missing evidence": func(_ *delegationLease, request *delegatedApply) { request.OCRDigest = "" },
++	}
++	for name, change := range tests {
++		t.Run(name, func(t *testing.T) {
++			l, wt, dir, lease, request := delegatedFixture(t)
++			change(&lease, &request)
++			writeDelegatedFixture(t, filepath.Join(dir, "lease.json"), lease)
++			if err := l.configureDelegation(context.Background()); err != nil {
++				t.Fatal(err)
++			}
++			writeDelegatedFixture(t, filepath.Join(dir, "apply.json"), request)
++			if err := processTestDelegatedApproval(l); err != nil {
++				t.Fatal(err)
++			}
++			for _, apply := range wt.applies {
++				if !apply.RecoverOnly || (!lease.Revoked && lease.ExpiresAt > 1) {
++					t.Fatal("invalid delegation attempted a fresh Git apply")
++				}
++			}
++			if l.cooks.pendingReview["42"] == nil {
++				t.Fatal("invalid delegation modified the pending review")
++			}
++			var result delegatedResult
++			if err := readDelegatedFile(dir, "result.json", &result); err != nil || result.Status != "blocked" {
++				t.Fatalf("expected blocked status, got %+v %v", result, err)
++			}
++		})
++	}
++}
++
++func TestDelegatedAppliedResultRechecksReceiptBeforeFinishing(t *testing.T) {
++	for _, mismatch := range []bool{false, true} {
++		t.Run(fmt.Sprintf("receipt mismatch: %t", mismatch), func(t *testing.T) {
++			l, wt, dir, _, request := delegatedFixture(t)
++			wt.receipt = !mismatch
++			writeDelegatedFixture(t, filepath.Join(dir, "apply.json"), request)
++			encoded, err := json.Marshal(request)
++			if err != nil {
++				t.Fatal(err)
++			}
++			writeDelegatedFixture(t, filepath.Join(dir, "result.json"), delegatedResult{
++				OperationID: request.OperationID, Status: "applied",
++				RequestDigest: fmt.Sprintf("%x", sha256.Sum256(encoded)),
++			})
++			if err := processTestDelegatedApproval(l); err != nil {
++				t.Fatal(err)
++			}
++			if len(wt.applies) != 0 || wt.verifies != 1 {
++				t.Fatalf("recovery must only verify a proven native receipt, got %d verifies and %+v applies", wt.verifies, wt.applies)
++			}
++			items, err := ReadPendingReview(l.runtimeDir)
++			if err != nil || (len(items) == 1) != mismatch {
++				t.Fatalf("recovery changed pending review without a valid receipt: %+v %v", items, err)
++			}
++		})
++	}
++}
++
++func TestDelegatedRevocationAllowsOnlyRecoveryFromProvenReceipt(t *testing.T) {
++	l, wt, dir, lease, request := delegatedFixture(t)
++	lease.Revoked = true
++	wt.receipt = true
++	writeDelegatedFixture(t, filepath.Join(dir, "lease.json"), lease)
++	writeDelegatedFixture(t, filepath.Join(dir, "apply.json"), request)
++	if err := processTestDelegatedApproval(l); err != nil {
++		t.Fatal(err)
++	}
++	if len(wt.applies) != 1 || !wt.applies[0].RecoverOnly {
++		t.Fatalf("revocation authorized fresh apply %+v", wt.applies)
++	}
++	items, err := ReadPendingReview(l.runtimeDir)
++	if err != nil || len(items) != 0 {
++		t.Fatalf("committed review failed to reconcile: %+v %v", items, err)
++	}
++}
++
++func TestDelegatedAuthorityMustMatchRuntimeMarker(t *testing.T) {
++	l, wt, dir, _, request := delegatedFixture(t)
++	writeDelegatedFixture(t, filepath.Join(l.runtimeDir, "delegated-mode"), map[string]string{"id": "different"})
++	if err := l.configureDelegation(context.Background()); err == nil {
++		t.Fatal("accepted a lease for a different runtime marker")
++	}
++	writeDelegatedFixture(t, filepath.Join(dir, "apply.json"), request)
++	if err := processTestDelegatedApproval(l); err == nil || len(wt.applies) != 0 {
++		t.Fatal("running loop accepted a lease for a changed runtime marker")
++	}
++}
++
++func TestDelegatedAuthorityRejectsProjectWithCaseAliasedPath(t *testing.T) {
++	root := t.TempDir()
++	project := filepath.Join(root, "Project")
++	if err := os.Mkdir(project, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	authority := filepath.Join(root, "project", "authority")
++	if _, err := os.Stat(filepath.Dir(authority)); err != nil {
++		t.Skip("case-sensitive filesystem")
++	}
++	if err := os.Mkdir(authority, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	if !delegatedPathsOverlap(project, authority) {
++		t.Fatal("authority within a case alias of the project was accepted")
++	}
++}
++
++func TestDelegatedAuthorityRejectsCopiedLeaseAndReplacedGitDirectory(t *testing.T) {
++	l, _, dir, lease, _ := delegatedFixture(t)
++	copied, err := filepath.EvalSymlinks(t.TempDir())
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Chmod(copied, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	writeDelegatedFixture(t, filepath.Join(copied, "lease.json"), lease)
++	repository, err := os.ReadFile(filepath.Join(dir, "repository.json"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(copied, "repository.json"), repository, 0o600); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(copied, "authority.lock"), nil, 0o600); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv(delegatedDirEnv, copied)
++	if err := l.configureDelegation(context.Background()); err == nil {
++		t.Fatal("accepted copied lease from a different authority")
++	}
++	t.Setenv(delegatedDirEnv, dir)
++	git := filepath.Join(l.projectDir, ".git")
++	if err := os.Rename(git, git+"-original"); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Mkdir(git, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	if err := l.configureDelegation(context.Background()); err == nil {
++		t.Fatal("accepted a different Git repository")
++	}
++}
++
++func TestDelegatedAuthorityRejectsUnsupportedProvider(t *testing.T) {
++	l, _, _, _, _ := delegatedFixture(t)
++	l.config.Routing.Defaults.Provider = "claude"
++	if err := l.configureDelegation(context.Background()); err == nil {
++		t.Fatal("accepted an unrestricted provider")
++	}
++}
++
++func TestDelegatedAuthorityRequiresExplicitRevocation(t *testing.T) {
++	l, _, dir, lease, _ := delegatedFixture(t)
++	data, err := json.Marshal(lease)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var values map[string]any
++	if err := json.Unmarshal(data, &values); err != nil {
++		t.Fatal(err)
++	}
++	values["revoked"] = nil
++	writeDelegatedFixture(t, filepath.Join(dir, "lease.json"), values)
++	if err := l.configureDelegation(context.Background()); err == nil {
++		t.Fatal("null revocation renewed the authorization")
++	}
++}
++
++func TestDelegatedAuthorityLockStopsOnCancellation(t *testing.T) {
++	l, _, dir, _, _ := delegatedFixture(t)
++	lock, err := os.Open(filepath.Join(dir, "authority.lock"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer lock.Close()
++	if err := acquireFileLock(lock.Fd()); err != nil {
++		t.Fatal(err)
++	}
++	defer releaseFileLock(lock.Fd())
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
++	defer cancel()
++	finished := make(chan error, 1)
++	go func() { finished <- l.Run(ctx) }()
++	select {
++	case got := <-finished:
++		if !errors.Is(got, context.DeadlineExceeded) {
++			t.Fatalf("wanted cancellation while waiting, got %v", got)
++		}
++	case <-time.After(500 * time.Millisecond):
++		t.Fatal("cancellation did not release the waiting loop")
++	}
++}
++
++func TestDelegatedApplyRecoversOnlyFromReceiptAfterUncertainFailure(t *testing.T) {
++	l, wt, dir, _, request := delegatedFixture(t)
++	wt.err = errors.New("synchronization interrupted")
++	writeDelegatedFixture(t, filepath.Join(dir, "apply.json"), request)
++	ready, err := l.processDelegatedApproval(context.Background())
++	if err != nil || ready {
++		t.Fatalf("uncertain operation continued dispatch: %t %v", ready, err)
++	}
++	var result delegatedResult
++	if err := readDelegatedFile(dir, "result.json", &result); err != nil || result.Status != "recovering" {
++		t.Fatalf("initial apply failure should allow receipt-only recovery, got %+v %v", result, err)
++	}
++	wt.err = nil
++	wt.receipt = true
++	if err := processTestDelegatedApproval(l); err != nil {
++		t.Fatal(err)
++	}
++	if len(wt.applies) != 2 || wt.applies[0].RecoverOnly || !wt.applies[1].RecoverOnly {
++		t.Fatalf("unexpected execution sequence %+v", wt.applies)
++	}
++	if err := readDelegatedFile(dir, "result.json", &result); err != nil || result.Status != "merged" {
++		t.Fatalf("expected recovered merge, got %+v %v", result, err)
++	}
++}
++
++func TestDelegatedApprovalRejectsAmendedPendingStageAcrossRestart(t *testing.T) {
++	l, wt, dir, _, request := delegatedFixture(t)
++	if err := l.writePendingReview(); err != nil {
++		t.Fatal(err)
++	}
++	orders, err := l.currentOrders()
++	if err != nil {
++		t.Fatal(err)
++	}
++	orders.Orders[0].Stages[0].Prompt = "new scope to verify"
++	if err := l.writeOrdersState(orders); err != nil {
++		t.Fatal(err)
++	}
++	if err := l.loadPendingReview(); err != nil {
++		t.Fatal(err)
++	}
++	writeDelegatedFixture(t, filepath.Join(dir, "apply.json"), request)
++	if err := processTestDelegatedApproval(l); err != nil {
++		t.Fatal(err)
++	}
++	if len(wt.applies) != 0 {
++		t.Fatal("stale approval applied to a revised stage")
++	}
++	var result delegatedResult
++	if err := readDelegatedFile(dir, "result.json", &result); err != nil || result.Status != "blocked" {
++		t.Fatalf("expected blocked amendment, got %+v %v", result, err)
++	}
++}
++
++func TestDelegatedApprovalAcceptsUnchangedPendingStageAfterReconcile(t *testing.T) {
++	l, wt, dir, _, request := delegatedFixture(t)
++	if err := l.reconcileStaleActiveStages(); err != nil {
++		t.Fatal(err)
++	}
++	writeDelegatedFixture(t, filepath.Join(dir, "apply.json"), request)
++	if err := processTestDelegatedApproval(l); err != nil {
++		t.Fatal(err)
++	}
++	if len(wt.applies) != 1 {
++		t.Fatal("unchanged parked review was not restored")
++	}
++}
+diff --git a/loop/lock_unix.go b/loop/lock_unix.go
+index 7ab33b19a1661e49e0f79fd4f7e60a04635a1013..8de11c3ff0f1587a73d39f168f39b6fc6621aac2 100644
+--- a/loop/lock_unix.go
++++ b/loop/lock_unix.go
+@@ -2,7 +2,11 @@
+ 
+ package loop
+ 
+-import "syscall"
++import (
++	"errors"
++	"os"
++	"syscall"
++)
+ 
+ func acquireFileLock(fd uintptr) error {
+ 	return syscall.Flock(int(fd), syscall.LOCK_EX)
+@@ -11,3 +15,26 @@ func acquireFileLock(fd uintptr) error {
+ func releaseFileLock(fd uintptr) error {
+ 	return syscall.Flock(int(fd), syscall.LOCK_UN)
+ }
++
++func tryDelegatedFileLock(fd uintptr) (bool, error) {
++	err := syscall.Flock(int(fd), syscall.LOCK_EX|syscall.LOCK_NB)
++	if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EINTR) {
++		return false, nil
++	}
++	return err == nil, err
++}
++
++func delegatedDirectoryIdentity(path string) (device, inode uint64) {
++	info, err := os.Lstat(path)
++	if err == nil && info.IsDir() {
++		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
++			return uint64(stat.Dev), uint64(stat.Ino)
++		}
++	}
++	return 0, 0
++}
++
++func delegatedDirectoryMatches(path string, device, inode uint64) bool {
++	actualDevice, actualInode := delegatedDirectoryIdentity(path)
++	return inode != 0 && actualDevice == device && actualInode == inode
++}
+diff --git a/loop/lock_windows.go b/loop/lock_windows.go
+index 7bcc7c93d979de3eddf2f2f35f20eb87ab8c9e6e..98e414a80b2f08d87750ae55627336fc38c6b123 100644
+--- a/loop/lock_windows.go
++++ b/loop/lock_windows.go
+@@ -26,3 +26,9 @@ func releaseFileLock(fd uintptr) error {
+ 		&overlapped,
+ 	)
+ }
++
++func tryDelegatedFileLock(uintptr) (bool, error) { return false, windows.ERROR_NOT_SUPPORTED }
++
++func delegatedDirectoryIdentity(string) (uint64, uint64) { return 0, 0 }
++
++func delegatedDirectoryMatches(string, uint64, uint64) bool { return false }
+diff --git a/loop/loop.go b/loop/loop.go
+index 5e2446cd487ab28a54f2f1cb262e3a2728f6bd4b..56c2812f032ddd68e4b71ca69e9101bd6b95d367 100644
+--- a/loop/loop.go
++++ b/loop/loop.go
+@@ -321,6 +321,14 @@ func (l *Loop) Run(ctx context.Context) error {
+ 	if err := os.MkdirAll(l.runtimeDir, 0o755); err != nil {
+ 		return fmt.Errorf("create runtime directory: %w", err)
+ 	}
++	if err := l.configureDelegation(ctx); err != nil {
++		return err
++	}
++	if l.delegatedDir != "" {
++		if err := os.Unsetenv(delegatedDirEnv); err != nil {
++			return err
++		}
++	}
+ 	if err := l.loadOrdersState(); err != nil {
+ 		return err
+ 	}
+@@ -394,6 +402,9 @@ func (l *Loop) Run(ctx context.Context) error {
+ }
+ 
+ func (l *Loop) Cycle(ctx context.Context) error {
++	if l.delegatedDir == "" && DelegatedStartRequested(l.runtimeDir) {
++		return fmt.Errorf("delegated review requires startup through the supervised Run path")
++	}
+ 	if l.registryStale.Load() {
+ 		l.rebuildRegistry()
+ 		l.registryStale.Store(false)
+@@ -512,7 +523,12 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
+ 	if err := l.drainMergeResults(ctx); err != nil {
+ 		return false, err
+ 	}
+-	if err := l.processControlCommands(); err != nil {
++	if l.delegatedDir != "" {
++		ready, err := l.processDelegatedApproval(ctx)
++		if err != nil || !ready {
++			return false, err
++		}
++	} else if err := l.processControlCommands(); err != nil {
+ 		return false, err
+ 	}
+ 	if err := l.drainCompletions(ctx); err != nil {
+diff --git a/loop/pending_review.go b/loop/pending_review.go
+index 2f958e2ff0cf3d75f67357dc04074b688bc200fa..7222164243f537c48e97aa3aa649641352171e44 100644
+--- a/loop/pending_review.go
++++ b/loop/pending_review.go
+@@ -27,6 +27,7 @@ type PendingReviewItem struct {
+ 	WorktreePath string   `json:"worktree_path"`
+ 	SessionID    string   `json:"session_id,omitempty"`
+ 	Reason       string   `json:"reason,omitempty"`
++	StageDigest  string   `json:"stage_digest,omitempty"`
+ }
+ 
+ type pendingReviewFile struct {
+@@ -65,6 +66,9 @@ func (l *Loop) parkPendingReview(cook *cookHandle, reason string) error {
+ 		sessionID:    cook.session.ID(),
+ 		reason:       reason,
+ 	}
++	if l.delegatedDir != "" {
++		l.cooks.pendingReview[cook.orderID].stageDigest = delegatedStageDigest(cook.stage, cook.plan)
++	}
+ 	return l.writePendingReview()
+ }
+ 
+@@ -90,6 +94,7 @@ func (l *Loop) writePendingReview() error {
+ 			WorktreePath: pending.worktreePath,
+ 			SessionID:    pending.sessionID,
+ 			Reason:       pending.reason,
++			StageDigest:  pending.stageDigest,
+ 		})
+ 	}
+ 	sort.Slice(items, func(i, j int) bool {
+@@ -137,6 +142,7 @@ func (l *Loop) loadPendingReview() error {
+ 			worktreePath: strings.TrimSpace(item.WorktreePath),
+ 			sessionID:    strings.TrimSpace(item.SessionID),
+ 			reason:       strings.TrimSpace(item.Reason),
++			stageDigest:  item.StageDigest,
+ 		}
+ 	}
+ 	l.cooks.pendingReview = next
+diff --git a/loop/reconcile.go b/loop/reconcile.go
+index 15006826899f2bdb383ddf35b7319a270f1b6c32..0cf91aafa9df99f9d12ffe631be0cb21c2078837 100644
+--- a/loop/reconcile.go
++++ b/loop/reconcile.go
+@@ -3,6 +3,7 @@ package loop
+ import (
+ 	"context"
+ 	"encoding/json"
++	"fmt"
+ 	"os"
+ 	"os/exec"
+ 	"path/filepath"
+@@ -286,6 +287,9 @@ func (l *Loop) reconcileMergingStages() error {
+ 	if err != nil {
+ 		return err
+ 	}
++	if l.delegatedDir != "" && len(merging) > 0 {
++		return fmt.Errorf("delegated review cannot recover an ordinary merge")
++	}
+ 	for _, md := range merging {
+ 		if err := l.reconcileOneMergingStage(md); err != nil {
+ 			return err
+diff --git a/loop/types.go b/loop/types.go
+index 2d5097906c1b64273fb5f3c88ed5e0b8dc25494c..b21d2ca5dc159b3e805a5a43c79250dabef5b4e8 100644
+--- a/loop/types.go
++++ b/loop/types.go
+@@ -124,6 +124,7 @@ type cookHandle struct {
+ // pendingReviewCook is a completed cook waiting for human merge/reject.
+ type pendingReviewCook struct {
+ 	cookIdentity
++	stageDigest  string
+ 	worktreeName string
+ 	worktreePath string
+ 	sessionID    string
+@@ -166,6 +167,10 @@ type Dependencies struct {
+ }
+ 
+ type Loop struct {
++	delegatedDir     string
++	delegatedProject string
++	delegatedLease   delegationLease
++
+ 	projectDir  string
+ 	runtimeDir  string
+ 	config      config.Config
+diff --git a/worktree/app.go b/worktree/app.go
+index 1e69c880cf68a1f3c478852ecdede6ec26ffd677..d95679a163e2e681520c188adcf0aa46244846b9 100644
+--- a/worktree/app.go
++++ b/worktree/app.go
+@@ -444,3 +444,6 @@ func (a *App) printf(format string, args ...any) {
+ 	}
+ 	fmt.Fprintf(a.stdout(), format, args...)
+ }
++
++// DelegatedProjectRoot returns the Git root associated with the worktree manager.
++func (a *App) DelegatedProjectRoot() string { return a.Root }
+diff --git a/worktree/commands.go b/worktree/commands.go
+index ab2844b429e5b81ed4e92c8073ed4fcd84e21ce6..7485022dcd5a5d991b90a0e53ba420766daf58ae 100644
+--- a/worktree/commands.go
++++ b/worktree/commands.go
+@@ -11,6 +11,8 @@ import (
+ type CreateOpts struct {
+ 	// From is the branch or commit to base the new worktree on. Empty means HEAD.
+ 	From string
++	// Isolated skips host-side settings links and dependency installers.
++	Isolated bool
+ }
+ 
+ // Create creates a new worktree and branch, symlinks local settings, and installs deps.
+@@ -52,6 +54,14 @@ func (a *App) Create(name string, opts ...CreateOpts) error {
+ 	}
+ 
+ created:
++	if !o.Isolated {
++		a.prepareWorktree(wtPath)
++	}
++	a.printf("\nWorktree ready: %s (branch: %s)\n", wtPath, name)
++	return nil
++}
++
++func (a *App) prepareWorktree(wtPath string) {
+ 	settingsPath := filepath.Join(a.Root, ".claude", "settings.local.json")
+ 	if _, err := os.Stat(settingsPath); err == nil {
+ 		wtClaudeDir := filepath.Join(wtPath, ".claude")
+@@ -61,9 +71,6 @@ created:
+ 	}
+ 
+ 	a.installDeps(wtPath)
+-
+-	a.printf("\nWorktree ready: %s (branch: %s)\n", wtPath, name)
+-	return nil
+ }
+ 
+ // Exec runs a command inside the named worktree.
+diff --git a/worktree/delegated_merge.go b/worktree/delegated_merge.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e23dcc5e3d6e185d2e0abecb37bfdde2140d01b
+--- /dev/null
++++ b/worktree/delegated_merge.go
+@@ -0,0 +1,419 @@
++package worktree
++
++import (
++	"bufio"
++	"context"
++	"fmt"
++	"io"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"regexp"
++	"strconv"
++	"strings"
++	"time"
++)
++
++var delegatedWorktreeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
++var delegatedOperationID = regexp.MustCompile(`^[a-f0-9]{64}$`)
++
++// DelegatedReview is the immutable input from the trusted approval controller.
++type DelegatedReview struct {
++	Context     context.Context
++	OperationID string
++	TargetRef   string
++	Base        string
++	Commit      string
++	ExpiresAt   int64
++	RecoverOnly bool
++}
++
++// ApplyDelegatedReview applies or resumes one durable approval intent. The
++// caller must preserve the same input and authorize it before first application.
++func (a *App) ApplyDelegatedReview(name string, review DelegatedReview) error {
++	workerRef, receiptRef, receiptID, receiptText, err := a.delegatedReviewIdentity(name, review)
++	if err != nil {
++		return err
++	}
++	lockPath := a.mergeLockPath()
++	if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
++		return err
++	}
++	if err := writeMergeLock(lockPath); err != nil {
++		return fmt.Errorf("could not immediately acquire delegated merge lock: %w", err)
++	}
++	defer a.releaseMergeLock()
++
++	if err := a.assertDelegatedCheckout(review.TargetRef); err != nil {
++		return err
++	}
++	target, err := a.delegatedRef(review.TargetRef)
++	if err != nil {
++		return err
++	}
++	receipt, err := a.delegatedRef(receiptRef)
++	if err != nil {
++		return err
++	}
++	if !review.RecoverOnly && receipt == "" && target == review.Base {
++		if err := a.commitDelegatedReview(name, workerRef, receiptRef, receiptID, receiptText, review); err != nil {
++			return err
++		}
++	} else if receipt != receiptID || target != review.Commit {
++		return fmt.Errorf("delegated review target or receipt conflicts with approval")
++	}
++
++	return a.finishDelegatedReview(name, workerRef, review)
++}
++
++// VerifyDelegatedReview verifies the receipt and target for an applied approval
++// without rerunning worktree synchronization or cleanup.
++func (a *App) VerifyDelegatedReview(name string, review DelegatedReview) error {
++	_, receiptRef, receiptID, _, err := a.delegatedReviewIdentity(name, review)
++	if err != nil {
++		return err
++	}
++	if receipt, err := a.delegatedRef(receiptRef); err != nil || receipt != receiptID {
++		return fmt.Errorf("delegated review receipt does not match approval")
++	}
++	return a.assertDelegatedTarget(review.TargetRef, review.Commit)
++}
++
++func (a *App) delegatedReviewIdentity(name string, review DelegatedReview) (workerRef, receiptRef, receiptID, receiptText string, err error) {
++	workerRef = "refs/heads/" + name
++	if !delegatedWorktreeName.MatchString(name) || !delegatedOperationID.MatchString(review.OperationID) ||
++		!reviewedCommitID.MatchString(review.Base) || !reviewedCommitID.MatchString(review.Commit) ||
++		review.ExpiresAt <= 0 || review.Base == review.Commit || review.TargetRef != "refs/heads/"+a.integrationBranch() ||
++		review.TargetRef == workerRef {
++		return "", "", "", "", fmt.Errorf("invalid delegated review input")
++	}
++	if err := a.assertDelegatedLayout(a.Root, filepath.Join(a.Root, ".git")); err != nil {
++		return "", "", "", "", err
++	}
++	receiptRef = "refs/noodle/delegated/" + review.OperationID
++	receiptText = strings.Join([]string{"noodle-delegated-review-v1", review.OperationID,
++		workerRef, review.TargetRef, review.Base, review.Commit, strconv.FormatInt(review.ExpiresAt, 10), ""}, "\n")
++	receiptID, err = a.delegatedGitOutput(receiptText, "hash-object", "--stdin")
++	return
++}
++
++func (a *App) commitDelegatedReview(name, workerRef, receiptRef, receiptID, receiptText string, review DelegatedReview) error {
++	if err := a.assertCWDSafe(name); err != nil {
++		return err
++	}
++	if err := a.assertDelegatedWorktree(name, workerRef); err != nil {
++		return err
++	}
++	if !a.delegatedCheckoutMatches(review.Base) {
++		return fmt.Errorf("primary checkout has changes against the approved base")
++	}
++	if err := a.delegatedGit("merge-base", "--is-ancestor", review.Base, review.Commit).Run(); err != nil {
++		return fmt.Errorf("delegated commit is not a fast-forward of the approved base")
++	}
++	if err := a.delegatedGit("diff", "--quiet", "--no-ext-diff", "--no-textconv", review.Base, review.Commit, "--",
++		":(top,icase,literal).noodle", ":(top,icase,literal).noodle.toml",
++		":(top,icase,literal).worktrees", ":(top,icase,literal).codex").Run(); err != nil {
++		return fmt.Errorf("delegated commit could change protected project paths")
++	}
++	if _, err := a.delegatedGitOutput("", "read-tree", "-n", "-m", "-u", review.Base, review.Commit); err != nil {
++		return err
++	}
++	if _, err := a.delegatedGitOutput(receiptText, "hash-object", "-w", "--stdin"); err != nil {
++		return err
++	}
++	commands := fmt.Sprintf(
++		"start\noption no-deref\nverify %s %s\noption no-deref\nupdate %s %s %s\noption no-deref\ncreate %s %s\nprepare\n",
++		workerRef, review.Commit, review.TargetRef, review.Commit, review.Base, receiptRef, receiptID,
++	)
++	return a.updateDelegatedRefs(commands, name, workerRef, review)
++}
++
++func (a *App) updateDelegatedRefs(commands, name, workerRef string, review DelegatedReview) error {
++	cmd := a.delegatedGit("update-ref", "-m", "noodle delegated "+review.OperationID, "--stdin")
++	stdin, err := cmd.StdinPipe()
++	if err != nil {
++		return err
++	}
++	defer stdin.Close()
++	stdout, err := cmd.StdoutPipe()
++	if err != nil {
++		return err
++	}
++	if err := cmd.Start(); err != nil {
++		return err
++	}
++	defer func() {
++		// EOF aborts an explicitly started transaction before commit.
++		_ = stdin.Close()
++		if cmd.ProcessState == nil {
++			_ = cmd.Wait()
++		}
++	}()
++	reply := bufio.NewScanner(stdout)
++	if _, err := io.WriteString(stdin, commands); err != nil {
++		return err
++	}
++	if !reply.Scan() || reply.Text() != "start: ok" ||
++		!reply.Scan() || reply.Text() != "prepare: ok" {
++		return fmt.Errorf("could not lock the exact delegated refs")
++	}
++	// update-ref --no-deref still accepts a verify whose symbolic referent
++	// matches the expected object. Require direct refs while the locks are held.
++	if err := a.assertDelegatedCheckout(review.TargetRef); err != nil {
++		return err
++	}
++	if worker, err := a.delegatedRef(workerRef); err != nil || worker != review.Commit {
++		return fmt.Errorf("could not confirm the locked delegated worker ref")
++	}
++	if err := a.assertDelegatedTarget(review.TargetRef, review.Base); err != nil {
++		return err
++	}
++	if err := a.assertDelegatedWorktree(name, workerRef); err != nil {
++		return err
++	}
++	if !a.delegatedCheckoutMatches(review.Base) {
++		return fmt.Errorf("primary checkout changed before delegated ref update")
++	}
++	if _, err := a.delegatedGitOutput("", "read-tree", "-n", "-m", "-u", review.Base, review.Commit); err != nil {
++		return err
++	}
++	if review.Context != nil && review.Context.Err() != nil {
++		return review.Context.Err()
++	}
++	if time.Now().Unix() >= review.ExpiresAt {
++		return fmt.Errorf("delegated approval expired before the ref update")
++	}
++	if _, err := io.WriteString(stdin, "commit\n"); err != nil {
++		return err
++	}
++	if !reply.Scan() || reply.Text() != "commit: ok" {
++		return fmt.Errorf("could not confirm the delegated Git transaction")
++	}
++	_ = stdin.Close()
++	return cmd.Wait()
++}
++
++func (a *App) finishDelegatedReview(name, workerRef string, review DelegatedReview) error {
++	if err := a.assertDelegatedCheckout(review.TargetRef); err != nil {
++		return err
++	}
++	if err := a.assertDelegatedTarget(review.TargetRef, review.Commit); err != nil {
++		return err
++	}
++	if !a.delegatedCheckoutMatches(review.Commit) {
++		if !a.delegatedCheckoutMatches(review.Base) {
++			return fmt.Errorf("could not reconcile the primary checkout with delegated review")
++		}
++		if _, err := a.delegatedGitOutput("", "read-tree", "-m", "-u", review.Base, review.Commit); err != nil {
++			return err
++		}
++		if !a.delegatedCheckoutMatches(review.Commit) {
++			return fmt.Errorf("primary checkout does not match the delegated commit")
++		}
++	}
++	if err := a.assertDelegatedCheckout(review.TargetRef); err != nil {
++		return err
++	}
++	if err := a.assertDelegatedTarget(review.TargetRef, review.Commit); err != nil {
++		return err
++	}
++	if err := a.assertCWDSafe(name); err != nil {
++		return err
++	}
++	wtPath := WorktreePath(a.Root, name)
++	if _, err := os.Lstat(wtPath); err == nil {
++		tip, err := a.delegatedRef(workerRef)
++		if err != nil || tip != review.Commit {
++			return fmt.Errorf("worker ref changed before delegated cleanup")
++		}
++		if err := a.assertDelegatedWorktree(name, workerRef); err != nil {
++			return err
++		}
++		if _, err := a.delegatedGitOutput("", "worktree", "remove", "--", wtPath); err != nil {
++			return err
++		}
++	} else if !os.IsNotExist(err) {
++		return err
++	}
++
++	tip, err := a.delegatedRef(workerRef)
++	if err != nil || tip == "" {
++		return err
++	}
++	if tip != review.Commit {
++		return fmt.Errorf("worker ref changed before delegated cleanup")
++	}
++	if err := a.assertDelegatedTarget(review.TargetRef, review.Commit); err != nil {
++		return err
++	}
++	if err := a.assertWorkerRefUnused(name, workerRef); err != nil {
++		return err
++	}
++	commands := fmt.Sprintf("start\noption no-deref\nverify %s %s\noption no-deref\ndelete %s %s\ncommit\n",
++		review.TargetRef, review.Commit, workerRef, review.Commit)
++	_, err = a.delegatedGitOutput(commands, "update-ref", "--stdin")
++	return err
++}
++
++func (a *App) assertDelegatedTarget(ref, oid string) error {
++	if target, err := a.delegatedRef(ref); err != nil || target != oid {
++		return fmt.Errorf("delegated target does not match the expected object")
++	}
++	return nil
++}
++
++func (a *App) assertDelegatedCheckout(targetRef string) error {
++	ref, err := a.delegatedGitOutput("", "symbolic-ref", "HEAD")
++	if err != nil || ref != targetRef {
++		return fmt.Errorf("primary checkout is not on the approved target")
++	}
++	return assertNoGitOperation(filepath.Join(a.Root, ".git"))
++}
++
++func assertNoGitOperation(dir string) error {
++	for _, name := range []string{
++		"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "rebase-apply",
++		"rebase-merge", "sequencer", "BISECT_START", "index.lock",
++	} {
++		if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
++			return fmt.Errorf("cannot verify a stable checkout while %s exists or is inaccessible", name)
++		}
++	}
++	return nil
++}
++
++func (a *App) assertDelegatedLayout(path, wantGitDir string) error {
++	common := filepath.Join(a.Root, ".git")
++	for _, dir := range []string{path, wantGitDir, common} {
++		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
++			return fmt.Errorf("delegated review requires real linked and primary Git directories")
++		}
++	}
++	got, err := a.delegatedGitOutput("", "-C", path, "rev-parse", "--path-format=absolute",
++		"--show-toplevel", "--absolute-git-dir", "--git-common-dir")
++	resolved := strings.Split(got, "\n")
++	if err != nil || len(resolved) != 3 {
++		return fmt.Errorf("cannot verify the delegated checkout's Git metadata")
++	}
++	for i, expected := range []string{path, wantGitDir, common} {
++		if !sameDelegatedPath(resolved[i], expected) {
++			return fmt.Errorf("delegated checkout has unexpected Git metadata")
++		}
++	}
++	return nil
++}
++
++func sameDelegatedPath(path, expected string) bool {
++	actual, err := filepath.EvalSymlinks(path)
++	want, wantErr := filepath.EvalSymlinks(expected)
++	return err == nil && wantErr == nil && actual == want
++}
++
++func (a *App) assertDelegatedWorktree(name, workerRef string) error {
++	path := WorktreePath(a.Root, name)
++	gitDir := filepath.Join(a.Root, ".git", "worktrees", name)
++	for _, parent := range []string{filepath.Dir(path), filepath.Dir(gitDir)} {
++		if info, err := os.Lstat(parent); err != nil || !info.IsDir() {
++			return fmt.Errorf("delegated worktree has unexpected parent directories")
++		}
++	}
++	if err := a.assertDelegatedLayout(path, gitDir); err != nil {
++		return err
++	}
++	backlink := filepath.Join(gitDir, "gitdir")
++	if info, err := os.Lstat(backlink); err != nil || !info.Mode().IsRegular() {
++		return fmt.Errorf("cannot verify the delegated worktree's backlink")
++	}
++	file := filepath.Join(path, ".git")
++	if info, err := os.Lstat(file); err != nil || !info.Mode().IsRegular() {
++		return fmt.Errorf("delegated worktree requires a regular Git metadata link")
++	}
++	data, err := os.ReadFile(backlink)
++	back := strings.TrimSpace(string(data))
++	if !filepath.IsAbs(back) {
++		back = filepath.Join(gitDir, back)
++	}
++	if err != nil || !sameDelegatedPath(back, file) {
++		return fmt.Errorf("delegated worktree's Git metadata points to a different checkout")
++	}
++	if _, err := os.Lstat(filepath.Join(gitDir, "locked")); !os.IsNotExist(err) {
++		return fmt.Errorf("delegated worktree is locked or not accessible")
++	}
++	if err := assertNoGitOperation(gitDir); err != nil {
++		return err
++	}
++	ref, err := a.delegatedGitOutput("", "-C", path, "symbolic-ref", "HEAD")
++	if err != nil || ref != workerRef {
++		return fmt.Errorf("worktree no longer has its expected delegated branch")
++	}
++	dirty, err := a.delegatedGitOutput("", "-C", path, "status", "--porcelain", "--untracked-files=all", "--ignored")
++	if err != nil || dirty != "" || !a.delegatedIndexIsOrdinary(path) {
++		return fmt.Errorf("delegated worktree is not clean")
++	}
++	return nil
++}
++
++func (a *App) assertWorkerRefUnused(name, workerRef string) error {
++	if _, err := os.Lstat(filepath.Join(a.Root, ".git", "worktrees", name)); !os.IsNotExist(err) {
++		return fmt.Errorf("delegated worktree metadata remains after cleanup")
++	}
++	result, err := a.delegatedGitOutput("", "worktree", "list", "--porcelain", "-z")
++	if err != nil {
++		return err
++	}
++	for _, field := range strings.Split(result, "\x00") {
++		if field == "branch "+workerRef {
++			return fmt.Errorf("delegated worker branch is still checked out")
++		}
++	}
++	return nil
++}
++
++func (a *App) delegatedIndexIsOrdinary(path string) bool {
++	entries, err := a.delegatedGitOutput("", "-C", path, "ls-files", "-v", "-z", "--")
++	if err != nil {
++		return false
++	}
++	for _, entry := range strings.Split(strings.TrimSuffix(entries, "\x00"), "\x00") {
++		if entry != "" && !strings.HasPrefix(entry, "H ") {
++			return false
++		}
++	}
++	return true
++}
++
++func (a *App) delegatedCheckoutMatches(commit string) bool {
++	return a.delegatedIndexIsOrdinary(a.Root) &&
++		a.delegatedGit("diff-index", "--quiet", "--cached", "--ignore-submodules=none", commit, "--").Run() == nil &&
++		a.delegatedGit("diff-files", "--quiet", "--ignore-submodules=none", "--").Run() == nil
++}
++
++func (a *App) delegatedGit(args ...string) *exec.Cmd {
++	return a.git(append([]string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null",
++		"-c", "core.fsmonitor=false", "-c", "core.fsync=committed,reference"}, args...)...)
++}
++
++func (a *App) delegatedGitOutput(input string, args ...string) (string, error) {
++	cmd := a.delegatedGit(args...)
++	cmd.Stdin = strings.NewReader(input)
++	out, err := cmd.Output()
++	if err != nil {
++		return "", fmt.Errorf("delegated Git %s: %w", strings.Join(args, " "), err)
++	}
++	return strings.TrimSpace(string(out)), nil
++}
++
++func (a *App) delegatedRef(ref string) (string, error) {
++	err := a.delegatedGit("show-ref", "--exists", ref).Run()
++	if err, ok := err.(*exec.ExitError); ok && err.ExitCode() == 2 {
++		return "", nil
++	}
++	if err != nil {
++		return "", fmt.Errorf("could not inspect delegated ref: %w", err)
++	}
++	err = a.delegatedGit("symbolic-ref", "--quiet", ref).Run()
++	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
++		return "", fmt.Errorf("could not confirm a direct delegated ref")
++	}
++	return a.delegatedGitOutput("", "show-ref", "--hash", "--verify", ref)
++}
+diff --git a/worktree/delegated_merge_test.go b/worktree/delegated_merge_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..b447a15d8497b47eda8267642af60e98ddda9588
+--- /dev/null
++++ b/worktree/delegated_merge_test.go
+@@ -0,0 +1,309 @@
++package worktree
++
++import (
++	"context"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++)
++
++func TestDelegatedReviewAppliesExactCommitOnce(t *testing.T) {
++	for _, scenario := range []string{"approval", "moved target", "moved worker", "diverged target", "same target without receipt", "dirty primary", "merge in progress", "untracked collision", "dirty worker", "locked worker", "hidden worker edit", "standalone replacement", "expired", "cancelled", "recover without receipt"} {
++		t.Run(scenario, func(t *testing.T) {
++			app, input, wt, middle := delegatedReviewFixture(t)
++			switch scenario {
++			case "moved target":
++				runGitIn(t, app.Root, "reset", "--hard", middle)
++			case "moved worker":
++				runGitIn(t, wt, "commit", "--allow-empty", "-m", "later worker commit")
++			case "diverged target":
++				runGitIn(t, app.Root, "commit", "--allow-empty", "-m", "unrelated target")
++				input.Base = gitOutputIn(t, app.Root, "rev-parse", "HEAD")
++			case "same target without receipt":
++				runGitIn(t, app.Root, "reset", "--hard", input.Commit)
++			case "dirty primary":
++				writeFile(t, filepath.Join(app.Root, "README.md"), "local edit")
++			case "merge in progress":
++				writeFile(t, filepath.Join(app.Root, ".git", "MERGE_HEAD"), middle+"\n")
++			case "untracked collision":
++				writeFile(t, filepath.Join(app.Root, "approved.txt"), "local untracked")
++			case "recover without receipt":
++				input.RecoverOnly = true
++			case "expired":
++				input.ExpiresAt = time.Now().Add(-time.Second).Unix()
++			case "cancelled":
++				ctx, cancel := context.WithCancel(context.Background())
++				cancel()
++				input.Context = ctx
++			case "dirty worker":
++				writeFile(t, filepath.Join(wt, "approved.txt"), "new edit")
++			case "locked worker":
++				runGitIn(t, app.Root, "worktree", "lock", wt)
++			case "hidden worker edit":
++				runGitIn(t, wt, "update-index", "--assume-unchanged", "approved.txt")
++				writeFile(t, filepath.Join(wt, "approved.txt"), "hidden edit")
++			case "standalone replacement":
++				runGitIn(t, app.Root, "worktree", "move", wt, filepath.Join(app.Root, "moved-worker"))
++				runGitIn(t, app.Root, "clone", "-q", "--branch", "reviewed", app.Root, wt)
++			}
++			oldTarget := gitOutputIn(t, app.Root, "rev-parse", "HEAD")
++			oldWorker := gitOutputIn(t, wt, "rev-parse", "HEAD")
++			err := app.ApplyDelegatedReview("reviewed", input)
++			receipt := gitOutputIn(t, app.Root, "for-each-ref", "--format=%(refname)", "refs/noodle/delegated")
++			if scenario != "approval" {
++				if err == nil || gitOutputIn(t, app.Root, "rev-parse", "HEAD") != oldTarget ||
++					gitOutputIn(t, wt, "rev-parse", "HEAD") != oldWorker || receipt != "" {
++					t.Fatalf("unsafe delegated mutation: err=%v receipt=%q", err, receipt)
++				}
++				return
++			}
++			if err != nil {
++				t.Fatal(err)
++			}
++			if gitOutputIn(t, app.Root, "rev-parse", "HEAD") != input.Commit ||
++				receipt != "refs/noodle/delegated/"+input.OperationID || fileExists(wt) ||
++				gitOutputIn(t, app.Root, "branch", "--list", "reviewed") != "" ||
++				gitOutputIn(t, app.Root, "status", "--porcelain") != "" {
++				t.Fatal("delegated approval did not integrate, synchronize, and clean up its exact commit")
++			}
++			data, err := os.ReadFile(filepath.Join(app.Root, "approved.txt"))
++			if err != nil || string(data) != "approved content\n" {
++				t.Fatalf("primary worktree was not synchronized: %q %v", data, err)
++			}
++			if err := app.ApplyDelegatedReview("reviewed", input); err != nil {
++				t.Fatalf("completed operation could not be reconciled: %v", err)
++			}
++			input.Base = middle
++			if err := app.ApplyDelegatedReview("reviewed", input); err == nil {
++				t.Fatal("receipt was reused for a different base")
++			}
++		})
++	}
++}
++
++func TestDelegatedReviewRejectsReceiptWithoutTarget(t *testing.T) {
++	app, input, _, _ := delegatedReviewFixture(t)
++	if err := app.ApplyDelegatedReview("reviewed", input); err != nil {
++		t.Fatal(err)
++	}
++	runGitIn(t, app.Root, "reset", "--hard", input.Base)
++	if err := app.ApplyDelegatedReview("reviewed", input); err == nil {
++		t.Fatal("receipt alone caused another ref update")
++	}
++	if got := gitOutputIn(t, app.Root, "rev-parse", "HEAD"); got != input.Base {
++		t.Fatal("receipt alone moved the target")
++	}
++}
++
++func delegatedReviewFixture(t *testing.T) (*App, DelegatedReview, string, string) {
++	t.Helper()
++	dir := setupTestRepo(t)
++	app := &App{Root: dir}
++	old := gitOutputIn(t, dir, "rev-parse", "HEAD")
++	runGitIn(t, dir, "commit", "--allow-empty", "-m", "review base")
++	base := gitOutputIn(t, dir, "rev-parse", "HEAD")
++	wt := createWorktreeWithBranch(t, dir, "reviewed", "reviewed")
++	writeFile(t, filepath.Join(wt, "approved.txt"), "approved content\n")
++	runGitIn(t, wt, "add", "approved.txt")
++	runGitIn(t, wt, "commit", "-m", "reviewed commit")
++	return app, DelegatedReview{
++		OperationID: strings.Repeat("a", 64), TargetRef: "refs/heads/main",
++		ExpiresAt: time.Now().Add(time.Minute).Unix(), Base: base, Commit: gitOutputIn(t, wt, "rev-parse", "HEAD"),
++	}, wt, old
++}
++
++func TestDelegatedReviewRejectsTargetMoveAtGitTransaction(t *testing.T) {
++	app, input, wt, older := delegatedReviewFixture(t)
++	t.Setenv("NOODLE_FIXTURE_TARGET", older)
++	delegatedGitFixture(t, `
++case " $* " in
++  *" update-ref -m noodle delegated "*)
++    "$NOODLE_FIXTURE_GIT" update-ref refs/heads/main "$NOODLE_FIXTURE_TARGET" || exit 1
++    ;;
++esac`)
++	if err := app.ApplyDelegatedReview("reviewed", input); err == nil {
++		t.Fatal("accepted an older ancestor moved into place after preflight")
++	}
++	if gitOutputIn(t, app.Root, "rev-parse", "HEAD") != older ||
++		gitOutputIn(t, app.Root, "for-each-ref", "refs/noodle/delegated") != "" ||
++		!fileExists(wt) {
++		t.Fatal("a failed compare-and-swap changed refs or removed the worker")
++	}
++}
++
++func TestDelegatedReviewResumesAfterRefUpdate(t *testing.T) {
++	for _, stage := range []string{" read-tree -m -u ", " worktree remove "} {
++		t.Run(strings.TrimSpace(stage), func(t *testing.T) {
++			app, input, wt, _ := delegatedReviewFixture(t)
++			t.Setenv("NOODLE_FIXTURE_STOP", stage)
++			delegatedGitFixture(t, `
++case " $* " in
++  *"$NOODLE_FIXTURE_STOP"*) exit 71 ;;
++esac`)
++			if err := app.ApplyDelegatedReview("reviewed", input); err == nil {
++				t.Fatal("expected unresolved post-update work")
++			}
++			if gitOutputIn(t, app.Root, "rev-parse", "HEAD") != input.Commit ||
++				gitOutputIn(t, app.Root, "for-each-ref", "--format=%(refname)", "refs/noodle/delegated") !=
++					"refs/noodle/delegated/"+input.OperationID || !fileExists(wt) {
++				t.Fatal("post-update interruption did not retain the receipt and worktree")
++			}
++			t.Setenv("NOODLE_FIXTURE_STOP", " command-that-will-not-run ")
++			input.RecoverOnly = true
++			if err := app.ApplyDelegatedReview("reviewed", input); err != nil {
++				t.Fatalf("reconcile delegated review after interruption: %v", err)
++			}
++			if gitOutputIn(t, app.Root, "status", "--porcelain") != "" || fileExists(wt) {
++				t.Fatal("reconciliation left the primary unsynchronized or worktree present")
++			}
++			got := gitOutputIn(t, app.Root, "reflog", "show", "--format=%gs", "refs/heads/main")
++			if strings.Count(got, "noodle delegated "+input.OperationID) != 1 {
++				t.Fatalf("expected exactly one ref update: %s", got)
++			}
++		})
++	}
++}
++
++func delegatedGitFixture(t *testing.T, script string) {
++	t.Helper()
++	git, err := exec.LookPath("git")
++	if err != nil {
++		t.Fatal(err)
++	}
++	dir := t.TempDir()
++	path := filepath.Join(dir, "git")
++	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\nexec \"$NOODLE_FIXTURE_GIT\" \"$@\"\n"), 0700); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("NOODLE_FIXTURE_GIT", git)
++	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
++}
++
++func TestDelegatedReviewRejectsPrimaryEditAtGitTransaction(t *testing.T) {
++	app, input, wt, _ := delegatedReviewFixture(t)
++	delegatedGitFixture(t, `
++case " $* " in
++  *" update-ref -m noodle delegated "*)
++    printf '%s\n' 'late primary edit' > README.md || exit 1
++    ;;
++esac`)
++	if err := app.ApplyDelegatedReview("reviewed", input); err == nil {
++		t.Fatal("accepted an edited primary after preflight")
++	}
++	if gitOutputIn(t, app.Root, "rev-parse", "HEAD") != input.Base ||
++		gitOutputIn(t, app.Root, "for-each-ref", "refs/noodle/delegated") != "" || !fileExists(wt) {
++		t.Fatal("a late primary edit did not prevent ref updates and worker cleanup")
++	}
++}
++
++func TestDelegatedRecoveryPreservesMovedWorker(t *testing.T) {
++	app, input, wt, _ := delegatedReviewFixture(t)
++	delegatedGitFixture(t, `
++case " $* " in
++  *" worktree remove "*) exit 71 ;;
++esac`)
++	if err := app.ApplyDelegatedReview("reviewed", input); err == nil {
++		t.Fatal("expected interrupted worktree cleanup")
++	}
++	moved := filepath.Join(app.Root, "moved-worker")
++	runGitIn(t, app.Root, "worktree", "move", wt, moved)
++	input.RecoverOnly = true
++	if err := app.ApplyDelegatedReview("reviewed", input); err == nil {
++		t.Fatal("treated a moved worktree as a removed worktree")
++	}
++	if gitOutputIn(t, moved, "rev-parse", "HEAD") != input.Commit || !fileExists(moved) {
++		t.Fatal("recovery removed the ref of the moved worker")
++	}
++}
++
++func TestDelegatedCleanupPreservesWorkerWhenTargetMovesDuringSync(t *testing.T) {
++	app, input, wt, _ := delegatedReviewFixture(t)
++	t.Setenv("NOODLE_FIXTURE_TARGET", input.Base)
++	delegatedGitFixture(t, `
++case " $* " in
++  *" read-tree -m -u "*)
++    "$NOODLE_FIXTURE_GIT" update-ref refs/heads/main "$NOODLE_FIXTURE_TARGET" || exit 1
++    ;;
++esac`)
++	if err := app.ApplyDelegatedReview("reviewed", input); err == nil {
++		t.Fatal("finished a delegated approval after the target moved during synchronization")
++	}
++	if gitOutputIn(t, app.Root, "rev-parse", "HEAD") != input.Base || !fileExists(wt) ||
++		gitOutputIn(t, wt, "rev-parse", "HEAD") != input.Commit {
++		t.Fatal("cleanup removed a worker after the target moved")
++	}
++}
++
++func TestDelegatedReviewCannotIntegrateProjectControlPaths(t *testing.T) {
++	for _, path := range []string{".NOODLE/state.json", ".noodle.toml", ".worktrees/control", ".codex/config.toml"} {
++		t.Run(path, func(t *testing.T) {
++			app, input, wt, _ := delegatedReviewFixture(t)
++			file := filepath.Join(wt, path)
++			if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
++				t.Fatal(err)
++			}
++			writeFile(t, file, "candidate control file")
++			runGitIn(t, wt, "add", "-f", "--", path)
++			runGitIn(t, wt, "commit", "-m", "change project control fixture")
++			input.Commit = gitOutputIn(t, wt, "rev-parse", "HEAD")
++			if err := app.ApplyDelegatedReview("reviewed", input); err == nil {
++				t.Fatal("accepted a protected project control path in the candidate")
++			}
++			if gitOutputIn(t, app.Root, "rev-parse", "HEAD") != input.Base ||
++				gitOutputIn(t, app.Root, "for-each-ref", "refs/noodle/delegated") != "" || !fileExists(wt) {
++				t.Fatal("rejecting a protected path must preserve the target and worker")
++			}
++		})
++	}
++}
++
++func TestVerifyDelegatedReviewLeavesLaterPrimaryEditsAlone(t *testing.T) {
++	app, input, _, _ := delegatedReviewFixture(t)
++	if err := app.VerifyDelegatedReview("reviewed", input); err == nil {
++		t.Fatal("verified delegation before a receipt existed")
++	}
++	if err := app.ApplyDelegatedReview("reviewed", input); err != nil {
++		t.Fatal(err)
++	}
++	editedFile := filepath.Join(app.Root, "README.md")
++	writeFile(t, editedFile, "later uncommitted edit")
++	if err := app.VerifyDelegatedReview("reviewed", input); err != nil {
++		t.Fatalf("later primary edits should not prevent verifying a committed approval: %v", err)
++	}
++	if got, err := os.ReadFile(editedFile); err != nil || string(got) != "later uncommitted edit" {
++		t.Fatalf("read-only verification touched the primary checkout: %q %v", got, err)
++	}
++	input.ExpiresAt++
++	if err := app.VerifyDelegatedReview("reviewed", input); err == nil {
++		t.Fatal("same target verified with a nonmatching approval identity")
++	}
++}
++
++func TestDelegatedCreateSkipsHostSetup(t *testing.T) {
++	root := setupTestRepo(t)
++	bin := t.TempDir()
++	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte("#!/bin/sh\n: > dependency-ran\n"), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
++	writeFile(t, filepath.Join(root, "package-lock.json"), "{}")
++	runGitIn(t, root, "add", "package-lock.json")
++	runGitIn(t, root, "commit", "-m", "fixture lockfile")
++	if err := os.MkdirAll(filepath.Join(root, ".claude"), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	writeFile(t, filepath.Join(root, ".claude", "settings.local.json"), "{}")
++	app := &App{Root: root, Quiet: true}
++	if err := app.Create("isolated-fixture", CreateOpts{Isolated: true}); err != nil {
++		t.Fatal(err)
++	}
++	wt := WorktreePath(root, "isolated-fixture")
++	for _, name := range []string{"dependency-ran", ".claude/settings.local.json"} {
++		if _, err := os.Lstat(filepath.Join(wt, name)); !os.IsNotExist(err) {
++			t.Fatalf("delegated worker inherited host setup %s", name)
++		}
++	}
++}

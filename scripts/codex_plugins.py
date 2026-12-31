@@ -223,6 +223,8 @@ NOODLE_UPSTREAM = {
 NOODLE_FILES = {
     "SKILL.md": "skills/noodle/SKILL.md",
     "scripts/noodle_project.py": "scripts/noodle_project.py",
+    "scripts/noodle_delegation.py": "scripts/noodle_delegation.py",
+    "scripts/noodle_review_run.py": "scripts/noodle_review_run.py",
     "templates/backlog.py": "templates/backlog.py",
     **{
         f"templates/{name}/SKILL.md": f"templates/{name}/SKILL.md"

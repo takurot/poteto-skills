@@ -188,6 +188,56 @@ runs the worker in a separate Codex session. See the
 [installed integration verification](docs/evidence/issue-88-installed.md)
 and [sandbox and recovery checks](docs/evidence/issue-85-local-noodle.md).
 
+### Delegated local Noodle approval
+
+Human approval is the default. Use a trusted operator terminal for the commands
+below. An ordinary same-user shell or full-access Codex session can administer
+the repository. For a poteto-mode parent in this workflow, use the isolated
+planner. It can propose task text and has no project shell or approval access.
+
+```sh
+python3 -IB "$helper" delegate-plan --codex-dir "$codex_dir" --planner-home "$planner_home" \
+  --poteto-skill "$poteto_skill" --request "Describe the requested change and verification"
+python3 -IB "$helper" add task-1 "Task text reviewed by the operator"
+python3 -IB "$helper" delegate-register --authority "$authority" --issue 90 --task task-1 \
+  --target-ref refs/heads/main --expires-at "$expiry" --policy "$review_policy"
+python3 -IB "$helper" start --noodle "$distribution/noodle" --codex-home "$worker_home" \
+  --authority "$authority"
+```
+
+Use a new private directory for `$authority`, outside the repository and Codex
+homes. Pass its canonical absolute path. `$expiry` is a Unix timestamp in
+seconds. Supply the trusted installed poteto-mode `SKILL.md` for
+`$poteto_skill` and dedicated file-backed logins for planner, worker and reviewer.
+A policy is a JSON object with `test` (argv including a canonical absolute
+executable), `ocr` (canonical absolute native OCR executable), `model`, and
+`timeout` (seconds). Tests run without network in a disposable export of the
+approved candidate. OCR uses its configured operator account and must cover the
+complete commit range with zero findings under this initial policy. If OCR uses
+the environment for OpenAI Responses authentication, the broker passes only
+`OPENAI_RESPONSES_API_KEY` to OCR.
+
+In a second trusted terminal, start the bounded broker and inspect its status:
+
+```sh
+python3 -IB "$helper" delegate-review --authority "$authority" --codex-dir "$codex_dir" \
+  --reviewer-home "$reviewer_home" --wait 300
+python3 -IB "$helper" delegate-status --authority "$authority"
+```
+
+The separate reviewer can approve exactly one task. The Noodle loop checks the
+leased target and the two reviewed SHA values before an atomic local ref update.
+It keeps approval evidence in the authority directory and a receipt at
+`refs/noodle/delegated/<operation-id>`. Changes to the target or uncertain
+recovery leave the review for the operator.
+
+Run `delegate-revoke --authority "$authority"` to stop unused authority.
+Stop the broker and Noodle with Ctrl-C. Run
+`delegate-human --authority "$authority"` with Noodle stopped to restore human
+approval. If it reports ambiguous application or unprocessed control, inspect
+the saved request, receipt, target and queue before resuming. The broker uses
+one local task and has no authority to approve GitHub PRs.
+
 ## Development mode `takurot-mode`
 
 Use `takurot-mode` to follow this repository's approved development workflow.

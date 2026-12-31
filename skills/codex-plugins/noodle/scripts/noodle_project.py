@@ -19,10 +19,11 @@ import tomllib
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 sys.path.insert(0, str(TEMPLATES))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from backlog import change, file_lock, load, regular_bytes, valid_task_id, write_atomic
 
 
-NOODLE_SHA256 = "a8bbba6708106d19b204f05aadcd4dc06489766f40e6d276f9abbc544a736632"
+NOODLE_SHA256 = "b86e762058dea54ae0534d843cee549c72f2e2231b83993865348c9ddcf8d3a4"
 CODEX_SHA256 = {
     "codex": "80203a1d83c9e8ec14ae4089f33adc3cd0d9df1007498cb129f14b2fe811316c",
     "codex-code-mode-host": "00038cc642d3e9ffe1d0418f984aa3c2947639db734116958d767293149fecad",
@@ -38,6 +39,8 @@ GIT_ENV = {
     "GIT_ATTR_NOSYSTEM": "1",
     "GIT_TERMINAL_PROMPT": "0",
     "GIT_ALLOW_PROTOCOL": "",
+    "GIT_NO_REPLACE_OBJECTS": "1",
+    "GIT_NO_LAZY_FETCH": "1",
     "GIT_CONFIG_COUNT": "4",
     "GIT_CONFIG_KEY_0": "core.hooksPath",
     "GIT_CONFIG_VALUE_0": "/dev/null",
@@ -307,6 +310,8 @@ def approve(project, state, task_id, commit, retry):
     target_hash = hashlib.sha256(target.encode()).hexdigest()
     prefix = f"poteto-approve-{task_id}-{commit}-{target_hash}-"
     with file_lock(state / "control.lock"):
+        if os.path.lexists(state / "delegated-mode"):
+            raise ValueError("human approval is disabled in delegated mode")
         failed = set()
         for filename in ("control.ndjson", "control-ack.ndjson"):
             for line in (optional_bytes(state / filename) or b"").splitlines():
@@ -341,7 +346,7 @@ def approve(project, state, task_id, commit, retry):
     print(command_id)
 
 
-def start(project, image, suite, home):
+def start(project, image, suite, home, authority=None):
     with tempfile.TemporaryDirectory(prefix="poteto-noodle-") as temp:
         private = Path(temp).resolve(strict=True)
         for name, contents in {"noodle": image, **suite}.items():
@@ -361,10 +366,13 @@ def start(project, image, suite, home):
         previous = {signum: signal.signal(signum, forward)
                     for signum in (signal.SIGINT, signal.SIGTERM)}
         try:
+            env = {**GIT_ENV, "NOODLE_CODEX_HOME": str(home), "NOODLE_NO_BROWSER": "1",
+                   "NOODLE_CODEX_EXEC_DIR": str(private)}
+            if authority is not None:
+                env["NOODLE_DELEGATED_DIR"] = str(authority)
             child = subprocess.Popen(
                 [str(private / "noodle"), "start"], cwd=project, start_new_session=True,
-                env={**GIT_ENV, "NOODLE_CODEX_HOME": str(home), "NOODLE_NO_BROWSER": "1",
-                     "NOODLE_CODEX_EXEC_DIR": str(private)},
+                env=env,
             )
             if pending_signal is not None:
                 forward(pending_signal, None)
@@ -389,10 +397,13 @@ def cli():
         launch = actions.add_parser(action)
         launch.add_argument("--noodle", required=True, type=Path)
         launch.add_argument("--codex-home", type=Path)
+        launch.add_argument("--authority", type=Path)
     approval = actions.add_parser("approve")
     approval.add_argument("id")
     approval.add_argument("commit")
     approval.add_argument("--retry", action="store_true")
+    from noodle_delegation import add_arguments, operator_command, validate_start
+    add_arguments(actions)
     args = parser.parse_args()
     try:
         project = args.project.resolve(strict=True)
@@ -402,17 +413,26 @@ def cli():
             initialize(project, state, codex_dir, args.model)
         elif args.action == "add":
             settings(regular_bytes(project / ".noodle.toml"))
-            print(json.dumps(change(state, "add", args.id, args.title), ensure_ascii=False))
+            with file_lock(state / "control.lock"):
+                if os.path.lexists(state / "delegated-mode"):
+                    raise ValueError("task registration is disabled in delegated mode")
+                print(json.dumps(change(state, "add", args.id, args.title), ensure_ascii=False))
         elif args.action == "status":
             status(project, state)
         elif args.action == "approve":
             approve(project, state, args.id, args.commit, args.retry)
+        elif args.action.startswith("delegate-"):
+            signal.signal(signal.SIGTERM, signal.default_int_handler)
+            operator_command(args, project, state)
         else:
             image, suite, home, branch = inspect_start(project, state, args.noodle, args.codex_home)
             if args.action == "doctor":
+                validate_start(project, state, args.authority, home)
                 print(json.dumps({"ready": True, "integration_branch": branch}))
                 return
-            raise SystemExit(start(project, image, suite, home))
+            with file_lock(state / "operator.lock", wait=False):
+                validate_start(project, state, args.authority, home)
+                raise SystemExit(start(project, image, suite, home, args.authority))
     except (OSError, ValueError, AttributeError, KeyError, TypeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{error}\n")
     except KeyboardInterrupt:

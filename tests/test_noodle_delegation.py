@@ -1,0 +1,151 @@
+"""Acceptance tests for the local Noodle approval broker."""
+
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import time
+import unittest
+from unittest.mock import patch
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills-personal/src/noodle/scripts"
+sys.path.insert(0, str(SCRIPTS))
+import noodle_delegation as broker
+from noodle_project import config_for, git
+
+
+class DelegationTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory())
+        root = Path(directory).resolve()
+        self.project = root / "repo"
+        self.project.mkdir()
+        self.runtime = self.project / ".noodle"
+        self.runtime.mkdir()
+        (self.runtime / "backlog.json").write_text(json.dumps([
+            {"id": "item-1", "title": "Implement the fixture.", "status": "open"},
+        ]))
+        (self.project / ".noodle.toml").write_text(config_for("", "fixture"))
+        self.authority = root / "authority"
+        self.authority.mkdir(mode=0o700)
+        git(self.project, "init", "-q", "-b", "main")
+        git(self.project, "config", "user.name", "Fixture")
+        git(self.project, "config", "user.email", "fixture@example.invalid")
+        git(self.project, "commit", "-qm", "base", "--allow-empty")
+        self.base = git(self.project, "rev-parse", "HEAD")
+        git(self.project, "switch", "-qc", "worker")
+        git(self.project, "commit", "-qm", "candidate", "--allow-empty")
+        self.commit = git(self.project, "rev-parse", "HEAD")
+        git(self.project, "switch", "-q", "main")
+        self.policy = {"test": ["/usr/bin/true"], "ocr": "/usr/bin/true",
+                       "model": "fixture", "timeout": 15}
+        self.pending = {"items": [{"order_id": "item-1", "worktree_name": "worker",
+                                   "session_id": "implementation-session"}]}
+
+    def register(self, **changes):
+        self.lease = broker.register(
+            self.project, self.runtime, self.authority, 90, "item-1",
+            "refs/heads/main", int(time.time()) + 120, self.policy,
+            **changes,
+        )
+        (self.runtime / "pending-review.json").write_text(json.dumps(self.pending))
+
+    def review(self, verdict="approved", checks=("a" * 64, "b" * 64), side_effect=None):
+        def run(*_):
+            if side_effect:
+                side_effect()
+            return (*checks, (verdict, "independent-review-session"))
+
+        with patch.object(broker, "evaluate", side_effect=run):
+            return broker.review_once(self.project, self.runtime, self.authority, None, None)
+
+    def test_approval_binds_all_refs_and_never_updates_git_directly(self):
+        self.register()
+        self.assertEqual(self.review(), "approved")
+        command = json.loads((self.authority / "apply.json").read_text())
+        self.assertEqual(command["commit"], self.commit)
+        self.assertEqual(command["base"], self.base)
+        self.assertEqual(command["worker_session_id"], "implementation-session")
+        self.assertNotEqual(command["reviewer_session_id"], "implementation-session")
+        self.assertEqual(command["delegation_id"], self.lease["id"])
+        self.assertEqual(command["policy_digest"], self.lease["policy_digest"])
+        self.assertEqual(git(self.project, "rev-parse", "HEAD"), self.base)
+        with patch.object(broker, "evaluate", side_effect=AssertionError("review relaunched")):
+            self.assertEqual(broker.review_once(self.project, self.runtime, self.authority, None, None),
+                             "approved")
+        self.assertEqual(json.loads((self.authority / "apply.json").read_text()), command)
+
+    def test_revocation_during_review_cannot_be_published(self):
+        self.register()
+        self.assertEqual(self.review(side_effect=lambda: broker.revoke(self.authority)), "revoked")
+        self.assertFalse((self.authority / "apply.json").exists())
+
+    def test_moved_target_during_review_cannot_be_published(self):
+        self.register()
+        self.assertEqual(self.review(side_effect=lambda: git(
+            self.project, "update-ref", "refs/heads/main", self.commit, self.base)), "conflict")
+        self.assertFalse((self.authority / "apply.json").exists())
+
+    def test_scope_rejects_other_task_without_running_review(self):
+        self.register()
+        self.pending["items"][0]["order_id"] = "other"
+        (self.runtime / "pending-review.json").write_text(json.dumps(self.pending))
+        with patch.object(broker, "evaluate", side_effect=AssertionError("review launched")):
+            self.assertEqual(broker.review_once(self.project, self.runtime, self.authority, None, None),
+                             "review_pending")
+
+    def test_evidence_or_reviewer_failure_cannot_be_published(self):
+        self.register()
+        self.assertEqual(self.review(checks=("a" * 64, None)), "undecided")
+        self.assertFalse((self.authority / "apply.json").exists())
+
+    def test_expired_lease_cannot_start_a_reviewer(self):
+        self.register()
+        with patch.object(broker.time, "time", return_value=self.lease["expires_at"]), \
+                patch.object(broker, "evaluate", side_effect=AssertionError("review launched")):
+            self.assertEqual(broker.review_once(self.project, self.runtime, self.authority, None, None), "expired")
+
+    def test_checkout_git_directory_replacement_invalidates_lease(self):
+        self.register()
+        (self.project / ".git").rename(self.project / "old-git")
+        git(self.project, "init", "-q", "-b", "main")
+        with self.assertRaisesRegex(ValueError, "different checkout"):
+            broker.review_once(self.project, self.runtime, self.authority, None, None)
+
+    def test_moved_target_conflict_cannot_be_retried_after_ref_is_restored(self):
+        self.register()
+        with patch.object(broker, "evaluate", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            broker.review_once(self.project, self.runtime, self.authority, None, None)
+        git(self.project, "update-ref", "refs/heads/main", self.commit, self.base)
+        self.assertEqual(self.review(), "conflict")
+        git(self.project, "update-ref", "refs/heads/main", self.base, self.commit)
+        with patch.object(broker, "evaluate", side_effect=AssertionError("review relaunched")):
+            self.assertEqual(broker.review_once(self.project, self.runtime, self.authority, None, None), "conflict")
+
+    def test_present_ocr_evidence_covers_the_exact_range(self):
+        source = {"resolved_base": self.base, "resolved_head": self.commit,
+                  "mode": "range", "exact_range": f"{self.base}..{self.commit}"}
+        coverage = {"selected": [{"item_id": "one"}], "completed": [{"item_id": "one"}],
+                    "reused": [], "failed": [], "excluded": [], "waived": []}
+        report = {"manifest": {"terminal_state": "complete", "input": source, "coverage": coverage},
+                  "status": "complete", "comments": []}
+        self.assertTrue(broker.complete_ocr(report, self.base, self.commit))
+        self.assertFalse(broker.complete_ocr(report, self.base, self.base))
+        coverage["failed"] = [{"item_id": "two"}]
+        self.assertFalse(broker.complete_ocr(report, self.base, self.commit))
+        coverage["failed"] = None
+        self.assertFalse(broker.complete_ocr(report, self.base, self.commit))
+        coverage["failed"] = []
+        coverage["selected"] = coverage["completed"] = [{"item_id": None}]
+        self.assertFalse(broker.complete_ocr(report, self.base, self.commit))
+
+    def test_register_rejects_unknown_ref_and_authority_in_checkout(self):
+        for authority, target in ((self.authority, "refs/heads/worker"),
+                                  (self.runtime, "refs/heads/main")):
+            with self.subTest(authority=authority, target=target), self.assertRaises(ValueError):
+                broker.register(self.project, self.runtime, authority, 90, "item-1", target,
+                                int(time.time()) + 120, self.policy)
+
+
+if __name__ == "__main__":
+    unittest.main()
