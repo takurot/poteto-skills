@@ -41,6 +41,14 @@ class NoodleProjectTests(unittest.TestCase):
         helper = runpy.run_path(str(SCRIPT))
         self.assertEqual(helper["NOODLE_SHA256"], build_noodle.NOODLE_SHA256)
 
+    def test_raw_human_approval_refuses_delegated_mode(self):
+        self.assertEqual(self.cli("init").returncode, 0)
+        (self.repo / ".noodle/delegated-mode").write_text("{}")
+        result = self.cli("approve", "fixture", "a" * 40, "--retry")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("delegated mode", result.stderr)
+        self.assertFalse((self.repo / ".noodle/control.ndjson").exists())
+
     def test_initialization_is_repeatable_and_keeps_existing_ignore(self):
         ignore = self.repo / ".gitignore"
         ignore.write_text("notes.txt\n")

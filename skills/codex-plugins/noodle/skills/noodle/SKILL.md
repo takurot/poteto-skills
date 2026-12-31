@@ -22,7 +22,18 @@ Use `$pstack:poteto-mode` in the parent Codex session to plan, register tasks
 and review the resulting diff. Noodle runs the task and owns its worktree.
 Review the worker branch against the integration branch. The user can submit
 approval with `approve ID FULL_REVIEWED_COMMIT`. Noodle requires the approved commit and integration
-branch to match, then fast-forwards only to that commit. Never approve for the user.
+branch to match, then fast-forwards only to that commit. In human approval mode,
+only the operator approves.
+
+Delegated approval requires the operator to register a one-task grant from a
+trusted terminal. Ask the operator to use the README commands for registration,
+start, review, revocation, or restoring human approval. The isolated
+`delegate-plan` action returns a task proposal from poteto-mode. It does not
+register grants or run project tools. The operator adds the approved task.
+The broker invokes the distinct isolated reviewer and uses the reviewer’s
+scoped decision to advance the approved local ref. Use `status` to inspect the
+loop and `delegate-status --authority DIR` to inspect delegated review. Run the
+authority commands outside agent sessions.
 
 The helper expects the poteto-skills patched Noodle distribution on macOS
 arm64. A normal Noodle release with the same version is unsupported. Supply

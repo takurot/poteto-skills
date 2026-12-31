@@ -182,6 +182,52 @@ Noodle はワーカーを別の Codex セッションで実行します。
 [インストールから取り込みまでの検証](docs/evidence/issue-88-installed.md)と
 [サンドボックス・復旧の検証](docs/evidence/issue-85-local-noodle.md)を参照できます。
 
+### Noodle のローカル委任承認
+
+既定は人間承認です。以下のコマンドは信頼できるオペレーター端末から実行します。
+同じユーザーの通常シェルやフルアクセスの Codex にはリポジトリの管理権限があります。
+親の poteto-mode は隔離されたプランナーで使います。プランナーは作業案を返し、
+プロジェクトのシェルや承認にはアクセスできません。
+
+```sh
+python3 -IB "$helper" delegate-plan --codex-dir "$codex_dir" --planner-home "$planner_home" \
+  --poteto-skill "$poteto_skill" --request "Describe the requested change and verification"
+python3 -IB "$helper" add task-1 "Task text reviewed by the operator"
+python3 -IB "$helper" delegate-register --authority "$authority" --issue 90 --task task-1 \
+  --target-ref refs/heads/main --expires-at "$expiry" --policy "$review_policy"
+python3 -IB "$helper" start --noodle "$distribution/noodle" --codex-home "$worker_home" \
+  --authority "$authority"
+```
+
+`$authority` にはリポジトリと専用 Codex ホームの外に作った非公開ディレクトリの正規絶対パスを指定します。
+`$expiry` は秒単位の Unix 時刻です。`$poteto_skill` には信頼できるインストール済みの
+poteto-mode `SKILL.md` を指定し、プランナー・ワーカー・レビューワー用に専用のファイルベース認証を用意します。
+ポリシーは `test`（正規絶対パスの実行ファイルを含む引数の配列）、
+`ocr`（ネイティブ OCR 実行ファイルの正規絶対パス）、`model`、`timeout`（秒）を持つ JSON です。
+テストは候補 SHA の一時エクスポートでネットワークを無効にして実行します。
+OCR はオペレーターが構成したアカウントを使います。初版は範囲全体のレビューが完了し、指摘がゼロの場合に通過します。
+OpenAI Responses の認証を環境変数で設定する場合、ブローカーは
+`OPENAI_RESPONSES_API_KEY` だけを OCR に渡します。
+
+別の信頼できる端末で期限付きのブローカーを起動し、状態を確認します。
+
+```sh
+python3 -IB "$helper" delegate-review --authority "$authority" --codex-dir "$codex_dir" \
+  --reviewer-home "$reviewer_home" --wait 300
+python3 -IB "$helper" delegate-status --authority "$authority"
+```
+
+独立したレビューワーが1タスクを承認できます。Noodle は委任先とレビュー時の2つの SHA を
+再検証し、ローカル ref を原子的に更新します。承認の証跡は authority ディレクトリと
+`refs/noodle/delegated/<operation-id>` に残ります。取り込み先の変更や復旧時の状態の不明点は、
+オペレーターが確認できるようにレビューを保留します。
+
+未使用の委任を止めるには `delegate-revoke --authority "$authority"` を実行します。
+ブローカーと Noodle は Ctrl-C で停止します。停止後に
+`delegate-human --authority "$authority"` を実行すると人間承認に戻ります。
+適用状況が不明、または未処理の制御命令がある場合は、保存済みの依頼、受領記録、対象 ref、
+制御キューを確認してから再開します。ブローカーの権限はローカルの1タスクに限定されます。
+
 ## 開発モード `takurot-mode`
 
 このリポジトリの承認済み開発ワークフローを実行するときは `takurot-mode` を、

@@ -41,12 +41,12 @@ def write_atomic(path, data):
 
 
 @contextmanager
-def file_lock(path):
+def file_lock(path, *, wait=True):
     fd = os.open(path, os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDWR, 0o600)
     with os.fdopen(fd, "rb+") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ValueError(f"expected a regular lock file: {path.name}")
-        fcntl.flock(stream, fcntl.LOCK_EX)
+        fcntl.flock(stream, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         yield
 
 

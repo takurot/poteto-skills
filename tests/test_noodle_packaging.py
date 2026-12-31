@@ -30,6 +30,8 @@ class NoodlePackagingTests(ConverterFixture):
         helper = self.authored / "scripts/noodle_project.py"
         helper.parent.mkdir()
         helper.write_text("# Project helper\n", encoding="utf-8")
+        for name in ("noodle_delegation.py", "noodle_review_run.py"):
+            (helper.parent / name).write_text("# Delegated review helper\n", encoding="utf-8")
 
     def build_noodle(self, *, include: bool = True) -> dict:
         with mock.patch.object(codex_plugins, "NOODLE_SOURCE", self.authored):

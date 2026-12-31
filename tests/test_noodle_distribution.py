@@ -28,6 +28,11 @@ class NoodleDistributionTests(unittest.TestCase):
         self.patch_path = self.root / "fixture.patch"
         self.patch_path.write_text(self.git("diff", "--full-index", "--", "source.txt") + "\n",
                                    encoding="utf-8")
+        self.delegated_patch = self.root / "delegated.patch"
+        subprocess.run(["/usr/bin/git", "add", "--", "source.txt"], cwd=self.source, check=True)
+        tracked.write_text("delegated\n", encoding="utf-8")
+        self.delegated_patch.write_text(self.git("diff", "--full-index", "--", "source.txt") + "\n",
+                                        encoding="utf-8")
         tracked.write_text("dirty checkout\n", encoding="utf-8")
         self.module_cache = self.root / "modules"
         self.module_cache.mkdir()
@@ -42,7 +47,7 @@ class NoodleDistributionTests(unittest.TestCase):
             'fi\n'
             '[ "$1" = build ] && [ "$2" = -trimpath ] && [ "$3" = -buildvcs=false ]\n'
             '[ "$4" = -o ] && [ "$6" = . ]\n'
-            '[ "$(cat source.txt)" = patched ]\n'
+            '[ "$(cat source.txt)" = delegated ]\n'
             '[ -f ui/dist/client/.gitkeep ] && [ ! -s ui/dist/client/.gitkeep ]\n'
             '[ "$GOPROXY" = off ] && [ "$GOTOOLCHAIN" = local ] && [ "$GOWORK" = off ]\n'
             '[ "$GOOS" = darwin ] && [ "$GOARCH" = arm64 ]\n'
@@ -53,9 +58,11 @@ class NoodleDistributionTests(unittest.TestCase):
         self.go.chmod(0o700)
         self.digest = hashlib.sha256(b"verified fake binary\n").hexdigest()
         self.patch_digest = hashlib.sha256(self.patch_path.read_bytes()).hexdigest()
+        delegated_digest = hashlib.sha256(self.delegated_patch.read_bytes()).hexdigest()
         fixtures = patch.multiple(
             build_noodle, SOURCE_REVISION=self.pin, PATCH_PATH=self.patch_path,
             PATCH_SHA256=self.patch_digest, NOODLE_SHA256=self.digest,
+            DELEGATED_PATCH_PATH=self.delegated_patch, DELEGATED_PATCH_SHA256=delegated_digest,
         )
         fixtures.start()
         self.addCleanup(fixtures.stop)
@@ -76,6 +83,8 @@ class NoodleDistributionTests(unittest.TestCase):
         manifest = json.loads((self.output / "PROVENANCE.json").read_text())
         self.assertEqual(manifest["source_revision"], self.pin)
         self.assertEqual(manifest["patch_sha256"], self.patch_digest)
+        self.assertEqual(manifest["delegated_patch_sha256"],
+                         hashlib.sha256(self.delegated_patch.read_bytes()).hexdigest())
         self.assertEqual(manifest["sha256"], self.digest)
         self.assertEqual(manifest["platform"], "darwin/arm64")
         self.assertEqual(manifest["go_version"], "1.27.5")
