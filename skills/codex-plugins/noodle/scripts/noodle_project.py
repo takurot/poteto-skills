@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from backlog import change, file_lock, load, regular_bytes, valid_task_id, write_atomic
 
 
-NOODLE_SHA256 = "7ef7b710bbda4d239c54be4a79cae4952bed91c312bbf32dd32705bf43d7bf03"
+NOODLE_SHA256 = "7bcc6db8a8fab2e47bb066af9f75daeade932ea0b2ae6c519505c447b022c37e"
 CODEX_SHA256 = {
     "codex": "80203a1d83c9e8ec14ae4089f33adc3cd0d9df1007498cb129f14b2fe811316c",
     "codex-code-mode-host": "00038cc642d3e9ffe1d0418f984aa3c2947639db734116958d767293149fecad",

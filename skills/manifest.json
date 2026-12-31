@@ -1727,7 +1727,7 @@
     {
       "name": "noodle",
       "variant": "noodle",
-      "version": "0.1.0+poteto.3dc060b",
+      "version": "0.1.0+poteto.8b806f9",
       "category": "Developer Tools",
       "skills": [
         "noodle"
@@ -3921,10 +3921,10 @@
     "codex-plugins/morpho/skills/safe-transactions/LICENSE": "00db03c726541a6da78c37b960f7e0c2d426f261873b8cfb6b375d0ac5226651",
     "codex-plugins/morpho/skills/safe-transactions/SKILL.md": "a092ca17d31f63b8291a13e0e84fba8dd95edf629c1e7ca644e006a8679e87fa",
     "codex-plugins/morpho/skills/safe-transactions/agents/openai.yaml": "fc79d2d8ce73fed34e6c628864e11ad1fc05e3786f0d87e8c516e5182e0c526b",
-    "codex-plugins/noodle/.codex-plugin/plugin.json": "6fbf8c119032b7adad188a87104e940d39ffff289714f70edc5bdb156d8f9d7b",
+    "codex-plugins/noodle/.codex-plugin/plugin.json": "5c49bad121d3e783e1366c887b5d97fb2208677cecefa046381e09459d798fd0",
     "codex-plugins/noodle/LICENSE": "ef5097ba1d3e7536145a2858e6e8dc3f54812f3eaa8032d3acfbeca19d0516b0",
-    "codex-plugins/noodle/scripts/noodle_delegation.py": "c59c905c1833b7f578245c16263d5b42b2c5c5b47ef03e509dcb7c342a158a08",
-    "codex-plugins/noodle/scripts/noodle_project.py": "60514c61c172a2a032f796d84510646ebf081cf1cac1b07443ef832d78fe9aa8",
+    "codex-plugins/noodle/scripts/noodle_delegation.py": "baf6231abb1ae53c5ef127f4a11b484dad47920138d80b33e9febb6832e48c05",
+    "codex-plugins/noodle/scripts/noodle_project.py": "d68303100346c2a5293f37833cba0a00d4bffbf7c65c0368f9e16daaa5dce5a5",
     "codex-plugins/noodle/scripts/noodle_review_run.py": "8b616ad5046d169046b8578eacdcf4e54754e3cc6687e412f5c858e816a6c415",
     "codex-plugins/noodle/skills/noodle/SKILL.md": "aa9a5309899f0e6ff89f7ef31e2c361b40863fad55b7fdae232722c9a74acb88",
     "codex-plugins/noodle/skills/noodle/agents/openai.yaml": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",

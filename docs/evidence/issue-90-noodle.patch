@@ -1554,10 +1554,10 @@ index ab2844b429e5b81ed4e92c8073ed4fcd84e21ce6..b5a444c80fba131406ed4ecba2ce6482
  // Exec runs a command inside the named worktree.
 diff --git a/worktree/delegated_merge.go b/worktree/delegated_merge.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..5bca16753c578f112fded7180ed140a5450f6403
+index 0000000000000000000000000000000000000000..209a9f9cc5b0a6f47b8a44443df9c9ff16da7d32
 --- /dev/null
 +++ b/worktree/delegated_merge.go
-@@ -0,0 +1,484 @@
+@@ -0,0 +1,495 @@
 +package worktree
 +
 +import (
@@ -1572,6 +1572,7 @@ index 0000000000000000000000000000000000000000..5bca16753c578f112fded7180ed140a5
 +	"strconv"
 +	"strings"
 +	"time"
++	"unicode"
 +)
 +
 +var delegatedWorktreeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -1715,6 +1716,12 @@ index 0000000000000000000000000000000000000000..5bca16753c578f112fded7180ed140a5
 +	}
 +	for _, path := range strings.Split(string(paths), "\x00") {
 +		root, _, _ := strings.Cut(path, "/")
++		root = strings.Map(func(r rune) rune {
++			if unicode.Is(unicode.Cf, r) {
++				return -1
++			}
++			return r
++		}, root)
 +		for _, protected := range []string{".noodle", ".noodle.toml", ".worktrees", ".codex"} {
 +			if strings.EqualFold(root, protected) {
 +				return fmt.Errorf("delegated commit could change protected project paths")
@@ -1736,6 +1743,10 @@ index 0000000000000000000000000000000000000000..5bca16753c578f112fded7180ed140a5
 +		return err
 +	}
 +	defer stdout.Close()
++	cmd.Cancel = func() error {
++		_ = stdin.Close()
++		return nil
++	}
 +	if err := cmd.Start(); err != nil {
 +		return err
 +	}
@@ -2044,7 +2055,7 @@ index 0000000000000000000000000000000000000000..5bca16753c578f112fded7180ed140a5
 +}
 diff --git a/worktree/delegated_merge_test.go b/worktree/delegated_merge_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..e2d67205c173a7bdaa3d1c6c3be4e4bc7dc7394f
+index 0000000000000000000000000000000000000000..719d6e78ae6329e94b44449c87c6abdf7640aaba
 --- /dev/null
 +++ b/worktree/delegated_merge_test.go
 @@ -0,0 +1,381 @@
@@ -2289,7 +2300,7 @@ index 0000000000000000000000000000000000000000..e2d67205c173a7bdaa3d1c6c3be4e4bc
 +}
 +
 +func TestDelegatedReviewCannotIntegrateProjectControlPaths(t *testing.T) {
-+	for _, path := range []string{".NOODLE/state.json", ".noodle.toml", ".worktrees/control", ".worKtrees/control", ".codex/config.toml"} {
++	for _, path := range []string{".NOODLE/state.json", ".noodle.toml", ".worktrees/control", ".worKtrees/control", ".codex/config.toml", ".co\u200cdex/config.toml"} {
 +		t.Run(path, func(t *testing.T) {
 +			app, input, wt, _ := delegatedReviewFixture(t)
 +			file := filepath.Join(wt, path)

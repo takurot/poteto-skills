@@ -134,8 +134,11 @@ def revoke(authority, project=None):
         if lease is None or (project is not None and lease["project"] != str(project)):
             raise ValueError("no matching delegation to revoke")
         if project is not None:
-            marker = read(project / ".noodle/delegated-mode")
-            if marker is not None and (marker.get("id") != lease["id"] or marker.get("authority") != str(authority)):
+            try:
+                marker = read(project / ".noodle/delegated-mode")
+            except (OSError, ValueError, RecursionError):
+                marker = None
+            if isinstance(marker, dict) and (marker.get("id"), marker.get("authority")) != (lease["id"], str(authority)):
                 raise ValueError("this authority belongs to a different active delegation")
         save(path, {**lease, "revoked": True})
 
@@ -457,9 +460,10 @@ def operator_command(args, project, runtime):
 
     load_lease(project, runtime, authority)
     if args.action == "delegate-status":
-        request = read(authority / "request.json") or {}
         result = next((value for name in ("result.json", "review.json", "apply.json")
-                       if (value := read(authority / name)) is not None), request or None)
+                       if (value := read(authority / name)) is not None), None)
+        request = read(authority / "request.json") or {}
+        result = result or request or None
         lease_status = inactive(load_lease(project, runtime, authority))
         if result is None:
             result = {"status": lease_status or "review_pending"}

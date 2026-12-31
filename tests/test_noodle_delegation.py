@@ -108,6 +108,12 @@ class DelegationTests(unittest.TestCase):
         broker.revoke(self.authority, self.project)
         self.assertTrue(broker.read(self.authority / "lease.json")["revoked"])
 
+    def test_emergency_revocation_survives_a_truncated_marker(self):
+        self.register()
+        (self.runtime / "delegated-mode").write_text("{")
+        broker.revoke(self.authority, self.project)
+        self.assertTrue(broker.read(self.authority / "lease.json")["revoked"])
+
     def test_revocation_during_review_cannot_be_published(self):
         self.register()
         self.assertEqual(self.review(side_effect=lambda: broker.revoke(self.authority)), "revoked")

@@ -61,5 +61,5 @@ plugin only on explicit invocation.
 
 | Input | SHA-256 |
 | --- | --- |
-| Delegation patch | `b1aceeab158dac0a03abd292c23003e4f543bc8ab12839f330c3770d30b3658f` |
-| Tested Noodle binary | `7ef7b710bbda4d239c54be4a79cae4952bed91c312bbf32dd32705bf43d7bf03` |
+| Delegation patch | `8c9e8da8e0b3b44cd1be0ed31170a43c9bdcec3cbc2c09d7c3d5704e81feef84` |
+| Tested Noodle binary | `7bcc6db8a8fab2e47bb066af9f75daeade932ea0b2ae6c519505c447b022c37e` |
