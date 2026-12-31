@@ -1,0 +1,1362 @@
+diff --git a/config/diagnostics.go b/config/diagnostics.go
+index 0aad06e34217a6196e3aca963ab4274958099053..7d342b8d763a4f0f0f45e935f9a40fdfaae79c1d 100644
+--- a/config/diagnostics.go
++++ b/config/diagnostics.go
+@@ -36,6 +36,12 @@ func Validate(config Config) ValidationResult {
+ 		})
+ 	}
+ 
++	if config.Routing.Defaults.Provider == "codex" && config.Runtime.Default != "process" {
++		result.Diagnostics = append(result.Diagnostics, ConfigDiagnostic{
++			FieldPath: "runtime.default", Severity: DiagnosticSeverityFatal,
++			Message: "sandboxed Codex requires the process runtime",
++		})
++	}
+ 	if rd := stringx.Normalize(config.Runtime.Default); rd != "" {
+ 		switch rd {
+ 		case "process", "sprites", "cursor":
+diff --git a/config/parse.go b/config/parse.go
+index 7959aa8fc6e84c1072039e28cbfd679ff41582ae..5026118d54d1f4bda2ccd582593200159e71fbf9 100644
+--- a/config/parse.go
++++ b/config/parse.go
+@@ -53,10 +53,42 @@ func parseWithDiagnostics(data []byte) (Config, []ConfigDiagnostic, error) {
+ 		return Config{}, nil, fmt.Errorf("parse .noodle.toml: %w", err)
+ 	}
+ 
++	rawProvider := stringx.Normalize(config.Routing.Defaults.Provider)
+ 	diagnostics := make([]ConfigDiagnostic, 0)
+ 	applyDefaultsFromMetadata(&config, metadata, &diagnostics)
+ 	appendUndecodedDiagnostics(metadata, &diagnostics)
+ 	normalizeParsedValues(&config, metadata, &diagnostics)
++	codexTable := false
++	for _, key := range metadata.Keys() {
++		if len(key) == 3 && strings.EqualFold(key[0], "routing") &&
++			strings.EqualFold(key[1], "defaults") && strings.EqualFold(key[2], "provider") &&
++			keyPath(key) != "routing.defaults.provider" {
++			diagnostics = append(diagnostics, ConfigDiagnostic{
++				FieldPath: "routing.defaults.provider", Severity: DiagnosticSeverityFatal,
++				Message: "use the exact routing.defaults.provider key",
++			})
++		}
++		if len(key) >= 2 && strings.EqualFold(key[0], "agents") && strings.EqualFold(key[1], "codex") {
++			codexTable = true
++		}
++	}
++	if codexTable && !metadata.IsDefined("routing", "defaults", "provider") {
++		diagnostics = append(diagnostics, ConfigDiagnostic{
++			FieldPath: "routing.defaults.provider", Severity: DiagnosticSeverityFatal,
++			Message: "an explicit routing.defaults.provider is required with agents.codex",
++		})
++	}
++	for i := range diagnostics {
++		item := &diagnostics[i]
++		unknown := item.Code == DiagnosticCodeConfigFieldUnknown ||
++			item.Code == DiagnosticCodeConfigFieldRemoved
++		codexField := hasFieldPrefix(strings.ToLower(item.FieldPath), "agents.codex")
++		providerFallback := item.Code == DiagnosticCodeConfigValueNormalized &&
++			item.FieldPath == "routing.defaults.provider"
++		if unknown && (rawProvider == "codex" || codexField) || codexTable && providerFallback {
++			item.Severity = DiagnosticSeverityFatal
++		}
++	}
+ 	return config, diagnostics, nil
+ }
+ 
+diff --git a/config/types_defaults.go b/config/types_defaults.go
+index e67ff17b2ddb767064d94133d2058f8576256f8a..b5ae4fe9f46412be52de9ac8c0b714ae985ddf1e 100644
+--- a/config/types_defaults.go
++++ b/config/types_defaults.go
+@@ -217,6 +217,9 @@ func defaultSkillPaths() []string {
+ 
+ func (c Config) AvailableRuntimes() []string {
+ 	available := []string{"process"}
++	if c.Routing.Defaults.Provider == "codex" {
++		return available
++	}
+ 	if c.Runtime.spritesDefined && c.Runtime.Sprites.Token() != "" {
+ 		available = append(available, "sprites")
+ 	}
+diff --git a/dispatcher/command.go b/dispatcher/command.go
+index a8086c4602468963740903406d63413a50ce489a..e19c5b78bb3b07c86ad597009a46ce03ecdcf879 100644
+--- a/dispatcher/command.go
++++ b/dispatcher/command.go
+@@ -47,7 +47,7 @@ func claudeBaseArgs(req DispatchRequest, systemPrompt string) []string {
+ func codexBaseArgs(req DispatchRequest) []string {
+ 	args := []string{
+ 		"exec",
+-		"--dangerously-bypass-approvals-and-sandbox",
++		"--sandbox", "workspace-write",
+ 		"--skip-git-repo-check",
+ 		"--json",
+ 	}
+@@ -123,10 +123,9 @@ func composePrompts(provider, requestPrompt, preamble, skillSystemPrompt string)
+ 		systemPrompt = fullSystemPrompt
+ 		return systemPrompt, finalPrompt
+ 	}
+-	// Codex loads skills natively via Skill(name) — only inline the preamble.
+-	if strings.EqualFold(provider, "codex") && strings.TrimSpace(preamble) != "" {
+-		finalPrompt = requestPrompt + "\n\n---\n\n" + preamble
++	// Codex receives the checked skill contents on stdin.
++	if stringx.Normalize(provider) == "codex" && fullSystemPrompt != "" {
++		finalPrompt = requestPrompt + "\n\n---\n\n" + fullSystemPrompt
+ 	}
+ 	return systemPrompt, finalPrompt
+ }
+-
+diff --git a/dispatcher/dispatch_metadata.go b/dispatcher/dispatch_metadata.go
+index 22b28742cd0092e50e0d5610e82d54584225e899..4aceaec3eeff55c5b1316dacf8841d4d69eb595d 100644
+--- a/dispatcher/dispatch_metadata.go
++++ b/dispatcher/dispatch_metadata.go
+@@ -11,17 +11,19 @@ import (
+ )
+ 
+ type dispatchMetadata struct {
+-	SessionID       string    `json:"session_id"`
+-	Provider        string    `json:"provider"`
+-	Model           string    `json:"model"`
+-	Runtime         string    `json:"runtime,omitempty"`
+-	Skill           string    `json:"skill,omitempty"`
+-	WorktreePath    string    `json:"worktree_path,omitempty"`
+-	CreatedAt       time.Time `json:"created_at"`
+-	DispatchWarning string    `json:"dispatch_warning,omitempty"`
+-	DisplayName     string    `json:"display_name,omitempty"`
+-	Title           string    `json:"title,omitempty"`
+-	RetryCount      int       `json:"retry_count,omitempty"`
++	SessionID        string    `json:"session_id"`
++	Provider         string    `json:"provider"`
++	Model            string    `json:"model"`
++	Runtime          string    `json:"runtime,omitempty"`
++	Skill            string    `json:"skill,omitempty"`
++	WorktreePath     string    `json:"worktree_path,omitempty"`
++	CreatedAt        time.Time `json:"created_at"`
++	DispatchWarning  string    `json:"dispatch_warning,omitempty"`
++	DisplayName      string    `json:"display_name,omitempty"`
++	Title            string    `json:"title,omitempty"`
++	CodexBase        string    `json:"codex_base,omitempty"`
++	CodexObjectStore string    `json:"codex_object_store,omitempty"`
++	RetryCount       int       `json:"retry_count,omitempty"`
+ }
+ 
+ func writeDispatchMetadata(
+@@ -42,17 +44,19 @@ func writeDispatchMetadata(
+ 	path := filepath.Join(runtimeDir, "sessions", sessionID, "spawn.json")
+ 
+ 	payload, err := json.Marshal(dispatchMetadata{
+-		SessionID:       sessionID,
+-		Provider:        strings.TrimSpace(req.Provider),
+-		Model:           strings.TrimSpace(req.Model),
+-		Runtime:         strings.TrimSpace(req.Runtime),
+-		Skill:           strings.TrimSpace(req.Skill),
+-		WorktreePath:    strings.TrimSpace(req.WorktreePath),
+-		CreatedAt:       createdAt.UTC(),
+-		DispatchWarning: strings.TrimSpace(req.DispatchWarning),
+-		DisplayName:     strings.TrimSpace(req.DisplayName),
+-		Title:           strings.TrimSpace(req.Title),
+-		RetryCount:      req.RetryCount,
++		SessionID:        sessionID,
++		Provider:         strings.TrimSpace(req.Provider),
++		Model:            strings.TrimSpace(req.Model),
++		Runtime:          strings.TrimSpace(req.Runtime),
++		Skill:            strings.TrimSpace(req.Skill),
++		WorktreePath:     strings.TrimSpace(req.WorktreePath),
++		CreatedAt:        createdAt.UTC(),
++		DispatchWarning:  strings.TrimSpace(req.DispatchWarning),
++		DisplayName:      strings.TrimSpace(req.DisplayName),
++		Title:            strings.TrimSpace(req.Title),
++		CodexBase:        req.CodexBase,
++		CodexObjectStore: req.CodexObjectStore,
++		RetryCount:       req.RetryCount,
+ 	})
+ 	if err != nil {
+ 		return fmt.Errorf("encode spawn metadata: %w", err)
+diff --git a/dispatcher/local_codex.go b/dispatcher/local_codex.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f3e7630d9943851f0574ff414dead12d0b096e0
+--- /dev/null
++++ b/dispatcher/local_codex.go
+@@ -0,0 +1,318 @@
++package dispatcher
++
++import (
++	"fmt"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"regexp"
++	"runtime"
++	"sort"
++	"strconv"
++	"strings"
++)
++
++var codexComponent = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
++
++func (d *ProcessDispatcher) localCodexSkill(req DispatchRequest) (loadedSkill, error) {
++	if req.SystemPrompt != "" || !codexComponent.MatchString(req.Skill) {
++		return loadedSkill{}, fmt.Errorf("Codex requires a named trusted skill")
++	}
++	project, err := filepath.EvalSymlinks(d.projectDir)
++	if err != nil {
++		return loadedSkill{}, err
++	}
++	paths := d.skillResolver.SearchPaths
++	if len(paths) != 1 {
++		return loadedSkill{}, fmt.Errorf("Codex requires one external trusted skill directory")
++	}
++	root, err := codexExternalDir(paths[0], project)
++	if err != nil {
++		return loadedSkill{}, fmt.Errorf("trusted skill directory: %w", err)
++	}
++	path := filepath.Join(root, req.Skill, "SKILL.md")
++	if err := codexRegular(path, 0); err != nil {
++		return loadedSkill{}, fmt.Errorf("trusted skill missing or unsafe: %w", err)
++	}
++	body, err := os.ReadFile(path)
++	return loadedSkill{SystemPrompt: string(body)}, err
++}
++
++func (d *ProcessDispatcher) buildLocalCodex(req DispatchRequest) (*exec.Cmd, error) {
++	if runtime.GOOS != "darwin" {
++		return nil, fmt.Errorf("local Codex isolation is available on macOS only")
++	}
++	config := d.providerConfigs.Codex
++	if d.runtimeDefault != "" || len(config.Args) != 0 || len(req.EnvVars) != 0 {
++		return nil, fmt.Errorf("local Codex does not accept command, argument or environment overrides")
++	}
++	if !codexComponent.MatchString(req.Skill) || req.SystemPrompt != "" {
++		return nil, fmt.Errorf("Codex requires a named trusted skill")
++	}
++	if !codexComponent.MatchString(req.Model) {
++		return nil, fmt.Errorf("invalid Codex model identifier")
++	}
++	if !filepath.IsAbs(config.Path) {
++		return nil, fmt.Errorf("an explicit Codex executable directory is required")
++	}
++	project, err := filepath.EvalSymlinks(d.projectDir)
++	if err != nil {
++		return nil, err
++	}
++	binDir, err := codexExecutableDir(project, config.Path)
++	if err != nil {
++		return nil, err
++	}
++	bin := filepath.Join(binDir, "codex")
++	home, err := codexExternalDir(os.Getenv("NOODLE_CODEX_HOME"), project)
++	if err != nil {
++		return nil, fmt.Errorf("dedicated NOODLE_CODEX_HOME: %w", err)
++	}
++	parentHome, err := filepath.EvalSymlinks(os.Getenv("HOME"))
++	if err != nil || !filepath.IsAbs(parentHome) || pathsOverlap(home, parentHome) {
++		return nil, fmt.Errorf("dedicated Codex home must be outside the parent home")
++	}
++	if pathsOverlap(binDir, home) {
++		return nil, fmt.Errorf("Codex executable and home must be separate")
++	}
++	if len(d.skillResolver.SearchPaths) != 1 {
++		return nil, fmt.Errorf("Codex requires one external trusted skill directory")
++	}
++	skills, err := codexExternalDir(d.skillResolver.SearchPaths[0], project)
++	if err != nil || pathsOverlap(skills, home) {
++		return nil, fmt.Errorf("Codex home and trusted skills must be separate")
++	}
++	if err := codexRegular(filepath.Join(home, "config.toml"), 0); err != nil {
++		return nil, fmt.Errorf("dedicated Codex config: %w", err)
++	}
++	cwd, err := filepath.EvalSymlinks(req.WorktreePath)
++	if err != nil {
++		return nil, err
++	}
++	env := []string{
++		"PATH=/usr/bin:/bin", "HOME=" + home, "CODEX_HOME=" + home,
++		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=2",
++		"GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null",
++		"GIT_CONFIG_KEY_1=gc.auto", "GIT_CONFIG_VALUE_1=0",
++		"NOODLE_PROVIDER=codex", "NOODLE_MODEL=" + req.Model, "NOODLE_WORKTREE=" + cwd,
++	}
++	for _, root := range []string{project, cwd} {
++		if _, err := os.Lstat(filepath.Join(root, ".codex")); !os.IsNotExist(err) {
++			return nil, fmt.Errorf("project Codex configuration is not allowed")
++		}
++	}
++	permissions := map[string]string{":minimal": "read", project: "read"}
++	if developer := "/Library/Developer/CommandLineTools"; isCodexDirectory(developer) {
++		permissions[developer] = "read"
++	}
++	if req.AllowPrimaryCheckout {
++		if req.Skill != "schedule" || req.Name != "schedule" || cwd != project {
++			return nil, fmt.Errorf("only the trusted scheduler may run in the primary checkout")
++		}
++		runtimeDir := filepath.Join(project, ".noodle")
++		if resolved, err := filepath.EvalSymlinks(runtimeDir); err != nil || resolved != runtimeDir {
++			return nil, fmt.Errorf("scheduler runtime directory must be local to the project")
++		}
++		permissions[filepath.Join(runtimeDir, "orders-next.json")] = "write"
++	} else {
++		store, base, err := codexWorkerPermissions(project, cwd, req.Name, env, permissions)
++		if err != nil {
++			return nil, err
++		}
++		env = append(env, "GIT_DIR="+store, "GIT_WORK_TREE="+cwd, "NOODLE_CODEX_BASE="+base,
++			"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(project, ".git", "objects"))
++	}
++	args := []string{"-a", "on-request", "exec", "--json", "--strict-config",
++		"--ignore-user-config", "--ignore-rules", "--web-search", "disabled", "--no-subagents",
++		"--disable", "request_permissions_tool", "--model", req.Model,
++		"-c", `default_permissions="noodle"`,
++		"-c", "permissions.noodle.filesystem=" + codexFilesystemTOML(permissions),
++		"-c", "permissions.noodle.network.enabled=false",
++		"-c", `cli_auth_credentials_store="file"`}
++	cmd := exec.Command(bin, args...)
++	cmd.Dir, cmd.Env = cwd, env
++	return cmd, nil
++}
++
++func codexExternalDir(path, project string) (string, error) {
++	if !filepath.IsAbs(path) {
++		return "", fmt.Errorf("absolute directory required")
++	}
++	dir, err := filepath.EvalSymlinks(path)
++	if err != nil {
++		return "", err
++	}
++	info, err := os.Stat(dir)
++	if err != nil || !info.IsDir() || pathsOverlap(dir, project) {
++		return "", fmt.Errorf("directory must be separate from the project")
++	}
++	return dir, nil
++}
++
++func codexRegular(path string, bits os.FileMode) error {
++	resolved, err := filepath.EvalSymlinks(path)
++	if err != nil || resolved != path {
++		return fmt.Errorf("require a non-symlink file")
++	}
++	info, err := os.Stat(path)
++	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&bits == 0 && bits != 0 {
++		return fmt.Errorf("require a regular file with requested permissions")
++	}
++	return nil
++}
++
++func pathsOverlap(left, right string) bool {
++	// A lookup error cannot establish separation. Compare filesystem identities
++	// because macOS volumes can be case-insensitive.
++	a, err := os.Stat(left)
++	if err != nil {
++		return true
++	}
++	b, err := os.Stat(right)
++	if err != nil {
++		return true
++	}
++	return containsCodexPath(left, b) || containsCodexPath(right, a)
++}
++
++func codexExecutableDir(project, configured string) (string, error) {
++	check := func(dir string) (string, error) {
++		canonical, err := codexExternalDir(dir, project)
++		if err != nil {
++			return "", err
++		}
++		if err := codexRegular(filepath.Join(canonical, "codex"), 0111); err != nil {
++			return "", err
++		}
++		return canonical, nil
++	}
++	configuredDir, err := check(configured)
++	if err != nil {
++		return "", fmt.Errorf("explicit Codex executable: %w", err)
++	}
++	if override := os.Getenv("NOODLE_CODEX_EXEC_DIR"); override != "" {
++		dir, err := check(override)
++		if err != nil {
++			return "", fmt.Errorf("dedicated NOODLE_CODEX_EXEC_DIR: %w", err)
++		}
++		return dir, nil
++	}
++	return configuredDir, nil
++}
++
++func containsCodexPath(path string, target os.FileInfo) bool {
++	for {
++		info, err := os.Stat(path)
++		if err != nil || os.SameFile(info, target) {
++			return true
++		}
++		parent := filepath.Dir(path)
++		if parent == path {
++			return false
++		}
++		path = parent
++	}
++}
++
++func isCodexDirectory(path string) bool {
++	info, err := os.Stat(path)
++	return err == nil && info.IsDir()
++}
++
++func codexFilesystemTOML(rules map[string]string) string {
++	keys := make([]string, 0, len(rules))
++	for key := range rules {
++		keys = append(keys, key)
++	}
++	sort.Strings(keys)
++	entries := make([]string, 0, len(keys))
++	for _, key := range keys {
++		entries = append(entries, strconv.Quote(key)+"="+strconv.Quote(rules[key]))
++	}
++	return "{" + strings.Join(entries, ",") + "}"
++}
++
++func codexWorkerPermissions(project, cwd, name string, env []string, rules map[string]string) (string, string, error) {
++	worktrees := filepath.Join(project, ".worktrees")
++	if !codexComponent.MatchString(name) || cwd != filepath.Join(worktrees, name) {
++		return "", "", fmt.Errorf("Codex worker requires its assigned project linked worktree")
++	}
++	git := func(environment []string, args ...string) (string, error) {
++		cmd := exec.Command("/usr/bin/git", args...)
++		cmd.Dir, cmd.Env = cwd, environment
++		out, err := cmd.Output()
++		return strings.TrimSpace(string(out)), err
++	}
++	common := filepath.Join(project, ".git")
++	gitDir := filepath.Join(common, "worktrees", name)
++	want := strings.Join([]string{cwd, gitDir, common}, "\n")
++	got, err := git(env, "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir")
++	ref, refErr := git(env, "symbolic-ref", "HEAD")
++	if err != nil || got != want || refErr != nil || ref != "refs/heads/"+name {
++		return "", "", fmt.Errorf("Codex worker has unexpected Git metadata or branch")
++	}
++	backlink, err := os.ReadFile(filepath.Join(gitDir, "gitdir"))
++	if err != nil {
++		return "", "", err
++	}
++	linkedFile, err := filepath.EvalSymlinks(strings.TrimSpace(string(backlink)))
++	if err != nil || linkedFile != filepath.Join(cwd, ".git") {
++		return "", "", fmt.Errorf("Codex worktree backlink does not match the checkout")
++	}
++	base, err := git(env, "rev-parse", "--verify", "HEAD^{commit}")
++	if err != nil {
++		return "", "", fmt.Errorf("resolve assigned Codex worker base: %w", err)
++	}
++	store, err := newCodexObjectStore(common, name)
++	if err != nil {
++		return "", "", err
++	}
++	if _, err := git(env, "init", "--bare", "--initial-branch=worker", store); err != nil {
++		_ = os.RemoveAll(store)
++		return "", "", fmt.Errorf("initialize private Codex Git transaction: %w", err)
++	}
++	childEnv := append(append([]string{}, env...), "GIT_DIR="+store, "GIT_WORK_TREE="+cwd,
++		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(common, "objects"))
++	for _, key := range []string{"user.name", "user.email"} {
++		value, err := git(env, "config", "--local", "--get", key)
++		if err != nil || value == "" {
++			_ = os.RemoveAll(store)
++			return "", "", fmt.Errorf("set %s in the project Git config for Codex commits", key)
++		}
++		if _, err := git(childEnv, "config", "--local", key, value); err != nil {
++			_ = os.RemoveAll(store)
++			return "", "", fmt.Errorf("seed private Codex Git identity: %w", err)
++		}
++	}
++	if _, err := git(childEnv, "update-ref", "refs/heads/worker", base); err != nil {
++		_ = os.RemoveAll(store)
++		return "", "", fmt.Errorf("seed private Codex ref: %w", err)
++	}
++	if _, err := git(childEnv, "read-tree", base); err != nil {
++		_ = os.RemoveAll(store)
++		return "", "", fmt.Errorf("seed private Codex index: %w", err)
++	}
++	rules[cwd] = "write"
++	rules[filepath.Join(cwd, ".git")] = "read"
++	rules[store] = "write"
++	for _, protected := range []string{"config", "hooks", "objects/info", "objects/pack"} {
++		rules[filepath.Join(store, protected)] = "read"
++	}
++	return store, base, nil
++}
++
++// Each launch gets a private object store. The common Git database stays
++// read-only to the worker and never uses this directory as a shared alternate.
++func newCodexObjectStore(common, worker string) (string, error) {
++	root := filepath.Join(common, "noodle-codex-objects")
++	if resolved, err := filepath.EvalSymlinks(common); err != nil || resolved != common {
++		return "", fmt.Errorf("unexpected common Git directory")
++	}
++	if err := os.Mkdir(root, 0700); err != nil && !os.IsExist(err) {
++		return "", err
++	}
++	if resolved, err := filepath.EvalSymlinks(root); err != nil || resolved != root || !isCodexDirectory(root) {
++		return "", fmt.Errorf("unexpected Codex object directory")
++	}
++	return os.MkdirTemp(root, worker+"-")
++}
+diff --git a/dispatcher/local_codex_test.go b/dispatcher/local_codex_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ee7720c6baaf1e20fae7bfbcb8d1ed96da88ba7
+--- /dev/null
++++ b/dispatcher/local_codex_test.go
+@@ -0,0 +1,113 @@
++package dispatcher
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++
++	"github.com/poteto/noodle/skill"
++)
++
++func TestLocalCodexRejectsUnsafeDispatch(t *testing.T) {
++	d := NewProcessDispatcher(ProcessDispatcherConfig{
++		ProjectDir: t.TempDir(),
++	})
++	req := DispatchRequest{Name: "schedule", Skill: "schedule", Provider: "codex", Model: "fixture", WorktreePath: d.projectDir, AllowPrimaryCheckout: true}
++	for _, tc := range []struct {
++		name string
++		edit func(*ProcessDispatcher, *DispatchRequest)
++		want string
++	}{
++		{"missing executable", func(d *ProcessDispatcher, r *DispatchRequest) {}, "explicit Codex executable"},
++		{"override", func(d *ProcessDispatcher, r *DispatchRequest) { d.providerConfigs.Codex.Args = []string{"--full-auto"} }, "overrides"},
++		{"template", func(d *ProcessDispatcher, r *DispatchRequest) { d.runtimeDefault = "/bin/true" }, "overrides"},
++		{"bootstrap", func(d *ProcessDispatcher, r *DispatchRequest) { r.SystemPrompt = "Generate a skill"; r.Skill = "" }, "trusted skill"},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			dispatcher, request := *d, req
++			tc.edit(&dispatcher, &request)
++			_, err := dispatcher.buildCmd(request, "")
++			if err == nil || !strings.Contains(err.Error(), tc.want) {
++				t.Fatalf("buildCmd error = %v, want %q", err, tc.want)
++			}
++		})
++	}
++}
++
++func TestLocalCodexRejectsLinkedSkill(t *testing.T) {
++	dir := t.TempDir()
++	external := filepath.Join(dir, "external.md")
++	if err := os.WriteFile(external, []byte("untrusted"), 0600); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Mkdir(filepath.Join(dir, "execute"), 0700); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Symlink(external, filepath.Join(dir, "execute", "SKILL.md")); err != nil {
++		t.Fatal(err)
++	}
++	d := NewProcessDispatcher(ProcessDispatcherConfig{
++		ProjectDir: t.TempDir(), SkillResolver: skill.Resolver{SearchPaths: []string{dir}},
++	})
++	if _, err := d.localCodexSkill(DispatchRequest{Skill: "execute"}); err == nil {
++		t.Fatal("linked skill accepted")
++	}
++}
++
++func TestLocalCodexPromptIncludesTrustedSkill(t *testing.T) {
++	_, prompt := composePrompts(" CoDeX ", "fixture task", "preamble", "trusted skill")
++	if !strings.Contains(prompt, "trusted skill") {
++		t.Fatal("trusted skill missing from Codex stdin")
++	}
++}
++
++func TestLocalCodexObjectStoresAreSeparate(t *testing.T) {
++	common := t.TempDir()
++	common, err := filepath.EvalSymlinks(common)
++	if err != nil {
++		t.Fatal(err)
++	}
++	objects := filepath.Join(common, "objects")
++	if err := os.MkdirAll(filepath.Join(objects, "info"), 0700); err != nil {
++		t.Fatal(err)
++	}
++	first, err := newCodexObjectStore(common, "fixture")
++	if err != nil {
++		t.Fatal(err)
++	}
++	retry, err := newCodexObjectStore(common, "fixture")
++	if err != nil || pathsOverlap(first, retry) || pathsOverlap(first, objects) {
++		t.Fatalf("private object stores are not separate: %v", err)
++	}
++	if _, err := os.Stat(filepath.Join(objects, "info", "alternates")); !os.IsNotExist(err) {
++		t.Fatal("private store registered as a shared alternate")
++	}
++}
++
++func TestLocalCodexExecutableOverrideRequiresBothDirectories(t *testing.T) {
++	project := t.TempDir()
++	configured := t.TempDir()
++	staged := t.TempDir()
++	for _, dir := range []string{configured, staged} {
++		if err := os.WriteFile(filepath.Join(dir, "codex"), []byte("test"), 0700); err != nil {
++			t.Fatal(err)
++		}
++	}
++	canonicalStage, err := filepath.EvalSymlinks(staged)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("NOODLE_CODEX_EXEC_DIR", staged)
++	got, err := codexExecutableDir(project, configured)
++	if err != nil || got != canonicalStage {
++		t.Fatalf("dispatch executable directory = %q, err = %v", got, err)
++	}
++	if _, err := codexExecutableDir(project, t.TempDir()); err == nil {
++		t.Fatal("unconfigured Codex executable accepted with override")
++	}
++	t.Setenv("NOODLE_CODEX_EXEC_DIR", project)
++	if _, err := codexExecutableDir(project, configured); err == nil {
++		t.Fatal("project-local override accepted")
++	}
++}
+diff --git a/dispatcher/process_dispatcher.go b/dispatcher/process_dispatcher.go
+index 8d135cc22a523104f9a1fe3850a7c9c1575b9e86..d26d0e2eb9414002f99b343541a2e427de480148 100644
+--- a/dispatcher/process_dispatcher.go
++++ b/dispatcher/process_dispatcher.go
+@@ -18,6 +18,7 @@ import (
+ 
+ // ProcessDispatcherConfig configures a process dispatcher.
+ type ProcessDispatcherConfig struct {
++	CodexOnly       bool
+ 	ProjectDir      string
+ 	RuntimeDir      string
+ 	NoodleBin       string
+@@ -31,6 +32,7 @@ type ProcessDispatcherConfig struct {
+ // ProcessDispatcher dispatches provider sessions as direct child processes
+ // with bidirectional pipes. Replaces the tmux-based dispatcher.
+ type ProcessDispatcher struct {
++	codexOnly       bool
+ 	projectDir      string
+ 	runtimeDir      string
+ 	noodleBin       string
+@@ -43,6 +45,7 @@ type ProcessDispatcher struct {
+ 
+ func NewProcessDispatcher(config ProcessDispatcherConfig) *ProcessDispatcher {
+ 	return &ProcessDispatcher{
++		codexOnly:       config.CodexOnly,
+ 		projectDir:      strings.TrimSpace(config.ProjectDir),
+ 		runtimeDir:      strings.TrimSpace(config.RuntimeDir),
+ 		noodleBin:       strings.TrimSpace(config.NoodleBin),
+@@ -55,6 +58,9 @@ func NewProcessDispatcher(config ProcessDispatcherConfig) *ProcessDispatcher {
+ }
+ 
+ func (d *ProcessDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (Session, error) {
++	if d.codexOnly && stringx.Normalize(req.Provider) != "codex" {
++		return nil, fmt.Errorf("sandboxed Codex project rejects other providers")
++	}
+ 	if err := req.Validate(); err != nil {
+ 		return nil, err
+ 	}
+@@ -145,7 +151,12 @@ func (d *ProcessDispatcher) prepareSessionDir(
+ 		return nil, loadedSkill{}, "", "", fmt.Errorf("create event writer: %w", err)
+ 	}
+ 
+-	skillBundle, err := resolveSkillBundle(d.skillResolver, req)
++	var skillBundle loadedSkill
++	if stringx.Normalize(req.Provider) == "codex" {
++		skillBundle, err = d.localCodexSkill(req)
++	} else {
++		skillBundle, err = resolveSkillBundle(d.skillResolver, req)
++	}
+ 	if err != nil {
+ 		return nil, loadedSkill{}, "", "", err
+ 	}
+@@ -169,11 +180,29 @@ func (d *ProcessDispatcher) startSessionProcess(
+ 	if err != nil {
+ 		return nil, nil, fmt.Errorf("build command: %w", err)
+ 	}
+-	cmd.Dir = req.WorktreePath
+-	cmd.Env = append(buildDispatchEnv(req), "NOODLE_SESSION_ID="+sessionID)
++	if stringx.Normalize(req.Provider) != "codex" {
++		cmd.Dir = req.WorktreePath
++		cmd.Env = buildDispatchEnv(req)
++	}
++	cmd.Env = append(cmd.Env, "NOODLE_SESSION_ID="+sessionID)
++	req.CodexObjectStore, req.CodexBase = "", ""
++	if stringx.Normalize(req.Provider) == "codex" && !req.AllowPrimaryCheckout {
++		for _, entry := range cmd.Env {
++			key, value, _ := strings.Cut(entry, "=")
++			switch key {
++			case "GIT_DIR":
++				req.CodexObjectStore = value
++			case "NOODLE_CODEX_BASE":
++				req.CodexBase = value
++			}
++		}
++	}
+ 
+ 	process, err := StartProcess(cmd)
+ 	if err != nil {
++		if req.CodexObjectStore != "" {
++			_ = os.RemoveAll(req.CodexObjectStore)
++		}
+ 		return nil, nil, fmt.Errorf("start process: %w", err)
+ 	}
+ 
+@@ -220,6 +249,9 @@ func (d *ProcessDispatcher) configureStdin(
+ // buildCmd constructs an exec.Cmd for the provider. The stamp processor runs
+ // in-process via processSession.processStream, so no shell pipeline is needed.
+ func (d *ProcessDispatcher) buildCmd(req DispatchRequest, systemPrompt string) (*exec.Cmd, error) {
++	if stringx.Normalize(req.Provider) == "codex" {
++		return d.buildLocalCodex(req)
++	}
+ 	runtimeCmd := strings.TrimSpace(d.runtimeDefault)
+ 	if runtimeCmd != "" {
+ 		return d.buildCustomRuntimeCmd(req, runtimeCmd)
+@@ -230,11 +262,6 @@ func (d *ProcessDispatcher) buildCmd(req DispatchRequest, systemPrompt string) (
+ 	extraArgs := d.resolveExtraArgs(provider)
+ 
+ 	switch provider {
+-	case "codex":
+-		args := codexBaseArgs(req)
+-		args = append(args, extraArgs...)
+-		return exec.Command(binary, args...), nil
+-
+ 	default: // claude
+ 		args := claudeBaseArgs(req, systemPrompt)
+ 		// Replace -p (pipe mode) with --input-format stream-json for
+diff --git a/dispatcher/sprites_dispatcher.go b/dispatcher/sprites_dispatcher.go
+index f3333fac3e77978f3545f1ce9a2432c3afddfd0d..31de126e723d4ff702ebf0664c33416f67400dfb 100644
+--- a/dispatcher/sprites_dispatcher.go
++++ b/dispatcher/sprites_dispatcher.go
+@@ -10,6 +10,7 @@ import (
+ 	"os/exec"
+ 	"path/filepath"
+ 	"strings"
++
+ 	sprites "github.com/superfly/sprites-go"
+ 
+ 	"github.com/poteto/noodle/event"
+@@ -70,6 +71,9 @@ func NewSpritesDispatcher(config SpritesDispatcherConfig) *SpritesDispatcher {
+ }
+ 
+ func (d *SpritesDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (Session, error) {
++	if strings.EqualFold(strings.TrimSpace(req.Provider), "codex") {
++		return nil, fmt.Errorf("Codex requires the local sandboxed process runtime")
++	}
+ 	if err := req.Validate(); err != nil {
+ 		return nil, err
+ 	}
+diff --git a/dispatcher/types.go b/dispatcher/types.go
+index 3a781f2efd89c973fc89dab84e63ad453f39c444..6a863011e91783bf806e92129d1f13dc37ee1c49 100644
+--- a/dispatcher/types.go
++++ b/dispatcher/types.go
+@@ -40,6 +40,8 @@ type DispatchRequest struct {
+ 	DispatchWarning      string // set by factory on runtime fallback — carries the original dispatch error
+ 	DisplayName          string // stable short name preserved across retries
+ 	Title                string // queue item title for display
++	CodexBase            string // trusted base for the branch publication compare-and-swap
++	CodexObjectStore     string // set by the local dispatcher, never consumed from a request
+ 	RetryCount           int    // attempt number (0 = first try)
+ }
+ 
+diff --git a/loop/control.go b/loop/control.go
+index 6b6f914694094c152dc01d91afd4f1a0f17bb0ac..5fd7d74499759bb924eca35358ab3c056905c681 100644
+--- a/loop/control.go
++++ b/loop/control.go
+@@ -13,6 +13,8 @@ import (
+ 	"strings"
+ 	"time"
+ 
++	"github.com/poteto/noodle/worktree"
++
+ 	"github.com/poteto/noodle/internal/filex"
+ 	"github.com/poteto/noodle/internal/stringx"
+ )
+@@ -250,7 +252,7 @@ func (l *Loop) dispatchControlCommand(cmd ControlCommand) error {
+ 	case "steer":
+ 		return l.controlSteer(cmd.Target, cmd.Prompt)
+ 	case "merge":
+-		return l.controlMerge(cmd.OrderID)
++		return l.controlMerge(cmd.OrderID, worktree.MergeOpts{Into: cmd.ExpectedTarget, ExpectedCommit: cmd.ExpectedCommit})
+ 	case "reject":
+ 		return l.controlReject(cmd.OrderID)
+ 	case "request-changes":
+diff --git a/loop/control_review.go b/loop/control_review.go
+index 3a1c9e8d94ca2cf3812aca0a8ac3023d322fb2c9..5223aab18aadcd2fa3aa1b7fc7bee6aa3c307441 100644
+--- a/loop/control_review.go
++++ b/loop/control_review.go
+@@ -6,10 +6,11 @@ import (
+ 	"strings"
+ 
+ 	"github.com/poteto/noodle/internal/ingest"
++	"github.com/poteto/noodle/internal/stringx"
+ 	"github.com/poteto/noodle/worktree"
+ )
+ 
+-func (l *Loop) controlMerge(orderID string) error {
++func (l *Loop) controlMerge(orderID string, approval ...worktree.MergeOpts) error {
+ 	orderID = strings.TrimSpace(orderID)
+ 	if orderID == "" {
+ 		return fmt.Errorf("merge: order ID empty")
+@@ -39,6 +40,15 @@ func (l *Loop) controlMerge(orderID string) error {
+ 		}
+ 	}
+ 
++	if l.config.Mode != "auto" &&
++		stringx.Normalize(nonEmpty(cook.stage.Provider, l.config.Routing.Defaults.Provider)) == "codex" {
++		if len(approval) != 1 || !gitObjectID.MatchString(approval[0].ExpectedCommit) ||
++			approval[0].Into == "" {
++			return fmt.Errorf("Codex review requires expected_commit and expected_target")
++		}
++		return l.mergeReviewedCook(cook, approval[0])
++	}
++
+ 	canMerge, err := l.worktreeHasChanges(cook)
+ 	if err != nil {
+ 		return fmt.Errorf("merge check: %w", err)
+@@ -81,6 +91,32 @@ func (l *Loop) controlMerge(orderID string) error {
+ 	return l.writePendingReview()
+ }
+ 
++// Guarded approvals run synchronously. They must never enter the legacy
++// merge queue or its recovery path, which stores a mutable branch name.
++func (l *Loop) mergeReviewedCook(cook *cookHandle, approval worktree.MergeOpts) error {
++	mergeMode, _ := l.resolveMergeMode(cook)
++	if mergeMode != "local" {
++		return fmt.Errorf("Codex review requires a local worktree")
++	}
++	if err := l.deps.Worktree.Merge(cook.worktreeName, approval); err != nil {
++		return fmt.Errorf("merge reviewed Codex commit: %w", err)
++	}
++	l.emitEvent(ingest.EventStageCompleted, map[string]any{
++		"order_id":    cook.orderID,
++		"stage_index": cook.stageIndex,
++		"mergeable":   true,
++	})
++	l.emitEvent(ingest.EventMergeCompleted, map[string]any{
++		"order_id":    cook.orderID,
++		"stage_index": cook.stageIndex,
++	})
++	if err := l.advanceAndPersist(context.Background(), cook); err != nil {
++		return err
++	}
++	delete(l.cooks.pendingReview, cook.orderID)
++	return l.writePendingReview()
++}
++
+ func (l *Loop) controlReject(orderID string) error {
+ 	orderID = strings.TrimSpace(orderID)
+ 	if orderID == "" {
+diff --git a/loop/control_reviewed_test.go b/loop/control_reviewed_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..4efbb72e6b731f37786f7e4c2b81c4ea89652ad7
+--- /dev/null
++++ b/loop/control_reviewed_test.go
+@@ -0,0 +1,48 @@
++package loop
++
++import (
++	"strings"
++	"testing"
++
++	"github.com/poteto/noodle/worktree"
++)
++
++type reviewedTestWorktree struct {
++	*fakeWorktree
++	opts []worktree.MergeOpts
++}
++
++func (f *reviewedTestWorktree) Merge(name string, opts ...worktree.MergeOpts) error {
++	f.opts = opts
++	return f.fakeWorktree.Merge(name, opts...)
++}
++
++func TestControlSupervisedCodexRequiresAndPassesExpectedRefs(t *testing.T) {
++	for _, fields := range []string{
++		"",
++		",\"expected_target\":\"main\"",
++		",\"expected_commit\":\"" + strings.Repeat("a", 40) + "\"",
++		",\"expected_commit\":\"" + strings.Repeat("a", 40) + "\",\"expected_target\":\"main\"",
++	} {
++		t.Run(fields, func(t *testing.T) {
++			fake := &fakeWorktree{}
++			l := newControlTestLoop(t, fake, newMockRuntime())
++			l.config.Mode = "supervised"
++			l.cooks.pendingReview["42"].stage.Provider = "codex"
++			worktreeManager := &reviewedTestWorktree{fakeWorktree: fake}
++			l.deps.Worktree = worktreeManager
++			ack := l.processControlLine(`{"action":"merge","order_id":"42"` + fields + "}")
++			if !strings.Contains(fields, "expected_commit") || !strings.Contains(fields, "expected_target") {
++				if ack.Status != "error" || len(fake.merged) != 0 || l.cooks.pendingReview["42"] == nil {
++					t.Fatalf("incomplete approval processed: %#v", ack)
++				}
++				return
++			}
++			if ack.Status != "ok" || len(worktreeManager.opts) != 1 ||
++				worktreeManager.opts[0].ExpectedCommit != strings.Repeat("a", 40) ||
++				worktreeManager.opts[0].Into != "main" || l.cooks.pendingReview["42"] != nil {
++				t.Fatalf("exact approval not propagated: ack=%#v opts=%#v", ack, worktreeManager.opts)
++			}
++		})
++	}
++}
+diff --git a/loop/cook_completion.go b/loop/cook_completion.go
+index 2d427f820bd8068e1ff7111f2df0b01a173f990a..cfb921023095e18384d3bf66f849780b6b35c058 100644
+--- a/loop/cook_completion.go
++++ b/loop/cook_completion.go
+@@ -117,6 +117,9 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
+ 		status = stringx.Normalize(cook.session.Status())
+ 	}
+ 
++	if err := l.importCodexObjects(ctx, cook); err != nil {
++		return l.failStage(ctx, cook, fmt.Sprintf("Codex object import: %v", err))
++	}
+ 	if resultStatus == StageResultCompleted {
+ 		if isScheduleStage(cook.stage) {
+ 			return l.handleScheduleCompletion(cook)
+@@ -175,6 +178,10 @@ func (l *Loop) processStageMessage(cook *cookHandle) (bool, *string) {
+ // completeWithMerge handles a successful mergeable stage by persisting merge
+ // metadata and either directly merging or enqueueing to the merge queue.
+ func (l *Loop) completeWithMerge(ctx context.Context, cook *cookHandle, msg *string) error {
++	if l.config.Mode != "auto" &&
++		stringx.Normalize(nonEmpty(cook.stage.Provider, l.config.Routing.Defaults.Provider)) == "codex" {
++		return l.parkPendingReview(cook, "merge requires review")
++	}
+ 	mergeMode, mergeBranch := l.resolveMergeMode(cook)
+ 	if err := l.persistMergeMetadata(cook, mergeMode, mergeBranch); err != nil {
+ 		return err
+diff --git a/loop/cook_merge.go b/loop/cook_merge.go
+index abf4a509243d4d65dea9b10bf70c4ed08b765ca8..958613bc8943d9fa30d65310ab4a0177e4a2431e 100644
+--- a/loop/cook_merge.go
++++ b/loop/cook_merge.go
+@@ -5,8 +5,11 @@ import (
+ 	"encoding/json"
+ 	"errors"
+ 	"fmt"
++	"io/fs"
+ 	"os"
++	"os/exec"
+ 	"path/filepath"
++	"regexp"
+ 	"strings"
+ 
+ 	"github.com/poteto/noodle/internal/ingest"
+@@ -45,6 +48,107 @@ func (l *Loop) mergeCookWorktree(ctx context.Context, cook *cookHandle) error {
+ 	return nil
+ }
+ 
++var gitObjectID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
++
++// Publish a finished Codex worker's verified private commit to its own branch.
++// The approval path remains responsible for moving the target ref.
++func (l *Loop) importCodexObjects(ctx context.Context, cook *cookHandle) error {
++	if cook.worktreeName == "" {
++		return nil
++	}
++	meta := filepath.Join(l.runtimeDir, "sessions", cook.session.ID(), "spawn.json")
++	data, err := os.ReadFile(meta)
++	if os.IsNotExist(err) {
++		return nil
++	}
++	if err != nil {
++		return err
++	}
++	var spawn struct {
++		Store string `json:"codex_object_store"`
++		Base  string `json:"codex_base"`
++	}
++	if err := json.Unmarshal(data, &spawn); err != nil || spawn.Store == "" {
++		return err
++	}
++	root, err := filepath.EvalSymlinks(filepath.Join(l.projectDir, ".git", "noodle-codex-objects"))
++	if err != nil || filepath.Dir(spawn.Store) != root ||
++		!strings.HasPrefix(filepath.Base(spawn.Store), cook.worktreeName+"-") {
++		return fmt.Errorf("unexpected Codex object store")
++	}
++	if err := filepath.WalkDir(spawn.Store, func(_ string, entry fs.DirEntry, err error) error {
++		if err != nil {
++			return err
++		}
++		if !entry.IsDir() && !entry.Type().IsRegular() {
++			return fmt.Errorf("private Codex Git state contains a non-regular entry")
++		}
++		return nil
++	}); err != nil {
++		return err
++	}
++	data, err = os.ReadFile(filepath.Join(spawn.Store, "refs", "heads", "worker"))
++	if os.IsNotExist(err) {
++		return fmt.Errorf("missing private Codex commit ref")
++	}
++	if err != nil {
++		return err
++	}
++	tip := strings.TrimSpace(string(data))
++	if !gitObjectID.MatchString(tip) || !gitObjectID.MatchString(spawn.Base) {
++		return fmt.Errorf("invalid Codex commit identity")
++	}
++	if tip == spawn.Base {
++		return os.RemoveAll(spawn.Store)
++	}
++	git := func(args ...string) *exec.Cmd {
++		cmd := exec.CommandContext(ctx, "/usr/bin/git", args...)
++		cmd.Dir = l.projectDir
++		cmd.Env = []string{
++			"PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
++			"GIT_CONFIG_COUNT=2",
++			"GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null",
++			"GIT_CONFIG_KEY_1=core.fsmonitor", "GIT_CONFIG_VALUE_1=false",
++		}
++		return cmd
++	}
++	alternate := "GIT_ALTERNATE_OBJECT_DIRECTORIES=" + filepath.Join(spawn.Store, "objects")
++	ancestor := git("merge-base", "--is-ancestor", spawn.Base, tip)
++	ancestor.Env = append(ancestor.Env, alternate)
++	if err := ancestor.Run(); err != nil {
++		return fmt.Errorf("Codex worker commit does not descend from its assigned base: %w", err)
++	}
++	tmp, err := os.CreateTemp(l.runtimeDir, "codex-import-*.pack")
++	if err != nil {
++		return err
++	}
++	defer os.Remove(tmp.Name())
++	defer tmp.Close()
++	pack := git("pack-objects", "--stdout", "--revs", "--thin")
++	pack.Env = append(pack.Env, alternate)
++	pack.Stdin, pack.Stdout = strings.NewReader(tip+"\n^"+spawn.Base+"\n"), tmp
++	if err := pack.Run(); err != nil {
++		return fmt.Errorf("pack Codex worker objects: %w", err)
++	}
++	if _, err := tmp.Seek(0, 0); err != nil {
++		return err
++	}
++	index := git("index-pack", "--stdin", "--fix-thin", "--strict")
++	index.Stdin = tmp
++	if err := index.Run(); err != nil {
++		return fmt.Errorf("verify and import Codex worker objects: %w", err)
++	}
++	if err := git("update-ref", "refs/heads/"+cook.worktreeName, tip, spawn.Base).Run(); err != nil {
++		return fmt.Errorf("publish verified Codex worker ref: %w", err)
++	}
++	// Recreate the real linked index from the verified commit. Any additional
++	// staged files from the private transaction remain as uncommitted edits.
++	if err := git("-C", cook.worktreePath, "reset", "--mixed", "HEAD").Run(); err != nil {
++		return fmt.Errorf("synchronize Codex worktree index: %w", err)
++	}
++	return os.RemoveAll(spawn.Store)
++}
++
+ // Merge metadata Extra keys.
+ const (
+ 	mergeExtraWorktree   = "merge_worktree"
+diff --git a/loop/defaults.go b/loop/defaults.go
+index 9be36fb2bf2e9708e36ac3ea476e72006b2e6241..f86f9c51685650804edc9b74d599304126a6be70 100644
+--- a/loop/defaults.go
++++ b/loop/defaults.go
+@@ -33,6 +33,7 @@ func defaultDependencies(projectDir, runtimeDir, noodleBin string, cfg config.Co
+ 		NoodleBin:     noodleBin,
+ 		SkillResolver: resolver,
+ 		RuntimeKind:   "process",
++		CodexOnly:     cfg.Routing.Defaults.Provider == "codex",
+ 		Sink:          sink,
+ 		ProviderConfigs: dispatcher.ProviderConfigs{
+ 			Claude: dispatcher.ProviderConfig{
+@@ -48,7 +49,7 @@ func defaultDependencies(projectDir, runtimeDir, noodleBin string, cfg config.Co
+ 	runtimes := map[string]loopruntime.Runtime{
+ 		"process": loopruntime.NewProcessRuntime(local, runtimeDir, cfg.Runtime.Process.MaxConcurrent),
+ 	}
+-	if runtimeEnabled(cfg.AvailableRuntimes(), "sprites") {
++	if cfg.Routing.Defaults.Provider != "codex" && runtimeEnabled(cfg.AvailableRuntimes(), "sprites") {
+ 		spriteName := strings.TrimSpace(cfg.Runtime.Sprites.SpriteName)
+ 		if spriteName == "" {
+ 			logger.Warn("sprites runtime unavailable: sprite_name not set")
+diff --git a/loop/types.go b/loop/types.go
+index 3e3b6b4935cd20260b49b7fe4c2cd2fa7ed6da83..2d5097906c1b64273fb5f3c88ed5e0b8dc25494c 100644
+--- a/loop/types.go
++++ b/loop/types.go
+@@ -60,18 +60,20 @@ const (
+ )
+ 
+ type ControlCommand struct {
+-	ID       string    `json:"id"`
+-	Action   string    `json:"action"`
+-	OrderID  string    `json:"order_id,omitempty"`
+-	Name     string    `json:"name,omitempty"`
+-	Target   string    `json:"target,omitempty"`
+-	Prompt   string    `json:"prompt,omitempty"`
+-	Value    string    `json:"value,omitempty"`
+-	TaskKey  string    `json:"task_key,omitempty"`
+-	Provider string    `json:"provider,omitempty"`
+-	Model    string    `json:"model,omitempty"`
+-	Skill    string    `json:"skill,omitempty"`
+-	At       time.Time `json:"at,omitempty"`
++	ID             string    `json:"id"`
++	Action         string    `json:"action"`
++	OrderID        string    `json:"order_id,omitempty"`
++	ExpectedCommit string    `json:"expected_commit,omitempty"`
++	ExpectedTarget string    `json:"expected_target,omitempty"`
++	Name           string    `json:"name,omitempty"`
++	Target         string    `json:"target,omitempty"`
++	Prompt         string    `json:"prompt,omitempty"`
++	Value          string    `json:"value,omitempty"`
++	TaskKey        string    `json:"task_key,omitempty"`
++	Provider       string    `json:"provider,omitempty"`
++	Model          string    `json:"model,omitempty"`
++	Skill          string    `json:"skill,omitempty"`
++	At             time.Time `json:"at,omitempty"`
+ }
+ 
+ type ControlAck struct {
+diff --git a/main.go b/main.go
+index 83fc664559a07591a8dc7c3f55761dd4bb3abac6..e6ac0a29623d613a0932eae769bba25c182fa876 100644
+--- a/main.go
++++ b/main.go
+@@ -82,7 +82,8 @@ func reportConfigDiagnostics(
+ 		repairPrompt := buildRepairPrompt(missingScripts)
+ 		writeRepairPromptBlock(w, repairPrompt)
+ 
+-		if commandName == "start" && len(validation.Fatals()) == 0 && terminalInteractiveCheck() {
++		if commandName == "start" && len(validation.Fatals()) == 0 &&
++			app.Config.Routing.Defaults.Provider != "codex" && terminalInteractiveCheck() {
+ 			provider, selected, err := repairSelectionPromptFunc(input, w)
+ 			if err != nil {
+ 				return fmt.Errorf("read repair selection: %w", err)
+@@ -272,6 +273,9 @@ func startRepairSession(
+ 	if !app.Validation.CanSpawn() {
+ 		return repairLaunchResult{}, fmt.Errorf("fatal config diagnostics prevent spawn")
+ 	}
++	if app.Config.Routing.Defaults.Provider == "codex" || strings.EqualFold(provider, "codex") {
++		return repairLaunchResult{}, fmt.Errorf("sandboxed Codex project requires manual config repair")
++	}
+ 
+ 	worktreeApp, err := worktree.NewApp()
+ 	if err != nil {
+diff --git a/server/server.go b/server/server.go
+index 8ef10ea47d7c49c3f2a29c67f5edd86b709cfd09..27ad42f0902112c69c7a847c3ad6b500d2377591 100644
+--- a/server/server.go
++++ b/server/server.go
+@@ -213,17 +213,19 @@ func (s *Server) loadSnapshot() (snapshot.Snapshot, error) {
+ 
+ // controlRequest is the JSON body for POST /api/control.
+ type controlRequest struct {
+-	ID       string `json:"id,omitempty"`
+-	Action   string `json:"action"`
+-	OrderID  string `json:"order_id,omitempty"`
+-	Name     string `json:"name,omitempty"`
+-	Target   string `json:"target,omitempty"`
+-	Prompt   string `json:"prompt,omitempty"`
+-	Value    string `json:"value,omitempty"`
+-	TaskKey  string `json:"task_key,omitempty"`
+-	Provider string `json:"provider,omitempty"`
+-	Model    string `json:"model,omitempty"`
+-	Skill    string `json:"skill,omitempty"`
++	ID             string `json:"id,omitempty"`
++	Action         string `json:"action"`
++	OrderID        string `json:"order_id,omitempty"`
++	ExpectedCommit string `json:"expected_commit,omitempty"`
++	ExpectedTarget string `json:"expected_target,omitempty"`
++	Name           string `json:"name,omitempty"`
++	Target         string `json:"target,omitempty"`
++	Prompt         string `json:"prompt,omitempty"`
++	Value          string `json:"value,omitempty"`
++	TaskKey        string `json:"task_key,omitempty"`
++	Provider       string `json:"provider,omitempty"`
++	Model          string `json:"model,omitempty"`
++	Skill          string `json:"skill,omitempty"`
+ }
+ 
+ func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
+diff --git a/server/ws_hub.go b/server/ws_hub.go
+index 57364599400763dab8098367a5997a8fb5fd2e79..e4e7c7504415831a298ba0e4eb809cc3d8e3c80a 100644
+--- a/server/ws_hub.go
++++ b/server/ws_hub.go
+@@ -361,16 +361,18 @@ func parseControlRequest(action string, req controlRequest) (loop.ControlCommand
+ 		return loop.ControlCommand{}, fmt.Errorf("unknown action: %s", action)
+ 	}
+ 	return loop.ControlCommand{
+-		ID:       strings.TrimSpace(req.ID),
+-		Action:   action,
+-		OrderID:  strings.TrimSpace(req.OrderID),
+-		Name:     strings.TrimSpace(req.Name),
+-		Target:   strings.TrimSpace(req.Target),
+-		Prompt:   strings.TrimSpace(req.Prompt),
+-		Value:    strings.TrimSpace(req.Value),
+-		TaskKey:  strings.TrimSpace(req.TaskKey),
+-		Provider: strings.TrimSpace(req.Provider),
+-		Model:    strings.TrimSpace(req.Model),
+-		Skill:    strings.TrimSpace(req.Skill),
++		ID:             strings.TrimSpace(req.ID),
++		Action:         action,
++		OrderID:        strings.TrimSpace(req.OrderID),
++		ExpectedCommit: strings.TrimSpace(req.ExpectedCommit),
++		ExpectedTarget: strings.TrimSpace(req.ExpectedTarget),
++		Name:           strings.TrimSpace(req.Name),
++		Target:         strings.TrimSpace(req.Target),
++		Prompt:         strings.TrimSpace(req.Prompt),
++		Value:          strings.TrimSpace(req.Value),
++		TaskKey:        strings.TrimSpace(req.TaskKey),
++		Provider:       strings.TrimSpace(req.Provider),
++		Model:          strings.TrimSpace(req.Model),
++		Skill:          strings.TrimSpace(req.Skill),
+ 	}, nil
+ }
+diff --git a/worktree/commands_merge.go b/worktree/commands_merge.go
+index 0b56f62b3ee496c9e725a383ee95a028c24f92e4..48c244d076a141bcad23bc696db4300a03d95c84 100644
+--- a/worktree/commands_merge.go
++++ b/worktree/commands_merge.go
+@@ -3,6 +3,7 @@ package worktree
+ import (
+ 	"fmt"
+ 	"os"
++	"regexp"
+ 	"strings"
+ )
+ 
+@@ -10,6 +11,8 @@ import (
+ type MergeOpts struct {
+ 	// Into overrides the integration branch for this merge.
+ 	Into string
++	// ExpectedCommit selects a reviewed, fast-forward-only merge to this object.
++	ExpectedCommit string
+ }
+ 
+ // Merge rebases the worktree branch onto a target branch, merges, and cleans up.
+@@ -19,6 +22,9 @@ func (a *App) Merge(name string, opts ...MergeOpts) error {
+ 		o = opts[0]
+ 	}
+ 	base := a.integrationBranch()
++	if o.ExpectedCommit != "" && (!reviewedCommitID.MatchString(o.ExpectedCommit) || o.Into != base) {
++		return fmt.Errorf("invalid reviewed commit or integration target")
++	}
+ 	if o.Into != "" {
+ 		base = o.Into
+ 	}
+@@ -45,6 +51,10 @@ func (a *App) Merge(name string, opts ...MergeOpts) error {
+ 		return err
+ 	}
+ 
++	if o.ExpectedCommit != "" {
++		return a.mergeReviewed(wtPath, mergeBranch, o.ExpectedCommit)
++	}
++
+ 	commits := a.countUnmergedCommits(name)
+ 	if commits == 0 {
+ 		a.info(fmt.Sprintf("No commits on '%s' — nothing to merge", name))
+@@ -98,6 +108,44 @@ func (a *App) Merge(name string, opts ...MergeOpts) error {
+ 	return nil
+ }
+ 
++var reviewedCommitID = regexp.MustCompile(`^(?:[a-f0-9]{40}|[a-f0-9]{64})$`)
++
++func (a *App) mergeReviewed(wtPath, branch, expected string) error {
++	ref := "refs/heads/" + branch
++	checkedOut, err := a.gitOutput("-C", wtPath, "symbolic-ref", "HEAD")
++	if err != nil || checkedOut != ref {
++		return fmt.Errorf("reviewed worktree no longer has its expected branch")
++	}
++	tip, err := a.gitOutput("rev-parse", "--verify", ref+"^{commit}")
++	if err != nil || tip != expected {
++		return fmt.Errorf("worker branch no longer points to the reviewed commit")
++	}
++	// A target already ahead of the reviewed commit must not be treated as
++	// an approved merge. Require the integration tip to be its ancestor.
++	if err := a.git("merge-base", "--is-ancestor", "HEAD", expected).Run(); err != nil {
++		return fmt.Errorf("reviewed commit is not a fast-forward of the integration branch")
++	}
++	// Use the verified object ID rather than the branch, even if the worktree
++	// changes after these checks.
++	if err := a.gitRun("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
++		"merge", "--ff-only", "--no-autostash", "--", expected); err != nil {
++		return fmt.Errorf("fast-forward reviewed commit: %w", err)
++	}
++	// Leave a concurrently changed or dirty worktree available to the user.
++	if tip, err := a.gitOutput("rev-parse", "--verify", ref); err != nil || tip != expected {
++		a.warnf("WARNING: left changed reviewed worktree in place\n")
++		return nil
++	}
++	if err := a.git("worktree", "remove", wtPath).Run(); err != nil {
++		a.warnf("WARNING: could not remove reviewed worktree: %v\n", err)
++		return nil
++	}
++	if err := a.git("-c", "core.hooksPath=/dev/null", "update-ref", "-d", ref, expected).Run(); err != nil {
++		a.warnf("WARNING: could not delete reviewed worker ref: %v\n", err)
++	}
++	return nil
++}
++
+ func (a *App) MergeRemoteBranch(branch string) error {
+ 	branch = strings.TrimSpace(branch)
+ 	if branch == "" {
+diff --git a/worktree/reviewed_merge_test.go b/worktree/reviewed_merge_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..5e2197e528de4012b68aff9f299fe017337f0730
+--- /dev/null
++++ b/worktree/reviewed_merge_test.go
+@@ -0,0 +1,72 @@
++package worktree
++
++import (
++	"strings"
++	"testing"
++)
++
++func TestReviewedMergeRequiresTheApprovedTipAndTarget(t *testing.T) {
++	for _, scenario := range []struct {
++		name   string
++		target string
++		move   bool
++	}{
++		{name: "merge", target: "main"},
++		{name: "moved worker", target: "main", move: true},
++		{name: "wrong target", target: "other"},
++	} {
++		t.Run(scenario.name, func(t *testing.T) {
++			dir := setupTestRepo(t)
++			app := &App{Root: dir}
++			base := gitOutputIn(t, dir, "rev-parse", "HEAD")
++			if err := app.Create("reviewed"); err != nil {
++				t.Fatal(err)
++			}
++			worker := WorktreePath(dir, "reviewed")
++			runGitIn(t, worker, "commit", "--allow-empty", "-m", "reviewed change")
++			reviewed := gitOutputIn(t, worker, "rev-parse", "HEAD")
++			if scenario.move {
++				runGitIn(t, worker, "commit", "--allow-empty", "-m", "later change")
++			}
++			err := app.Merge("reviewed", MergeOpts{
++				Into: scenario.target, ExpectedCommit: reviewed,
++			})
++			result := gitOutputIn(t, dir, "rev-parse", "HEAD")
++			if scenario.move || scenario.target != "main" {
++				if err == nil || result != base || !fileExists(worker) {
++					t.Fatalf("refused approval: err=%v, changed target=%v, worktree exists=%v",
++						err, result != base, fileExists(worker))
++				}
++				return
++			}
++			if err != nil || result != reviewed || fileExists(worker) {
++				t.Fatalf("exact approval: err=%v, target equals reviewed=%v, worktree exists=%v",
++					err, result == reviewed, fileExists(worker))
++			}
++			if gitOutputIn(t, dir, "branch", "--list", "reviewed") != "" {
++				t.Fatal("approved worker ref was not cleaned up")
++			}
++		})
++	}
++}
++
++func TestReviewedMergeDoesNotRebaseOntoDivergedTarget(t *testing.T) {
++	dir := setupTestRepo(t)
++	app := &App{Root: dir}
++	if err := app.Create("reviewed"); err != nil {
++		t.Fatal(err)
++	}
++	worker := WorktreePath(dir, "reviewed")
++	runGitIn(t, worker, "commit", "--allow-empty", "-m", "reviewed change")
++	reviewed := gitOutputIn(t, worker, "rev-parse", "HEAD")
++	runGitIn(t, dir, "commit", "--allow-empty", "-m", "diverged target")
++	target := gitOutputIn(t, dir, "rev-parse", "HEAD")
++	err := app.Merge("reviewed", MergeOpts{Into: "main", ExpectedCommit: reviewed})
++	if err == nil || !strings.Contains(err.Error(), "fast-forward") {
++		t.Fatalf("expected fast-forward refusal, got %v", err)
++	}
++	if gitOutputIn(t, dir, "rev-parse", "HEAD") != target ||
++		gitOutputIn(t, worker, "rev-parse", "HEAD") != reviewed {
++		t.Fatal("refusal changed a reviewed ref")
++	}
++}

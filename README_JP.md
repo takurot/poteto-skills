@@ -98,7 +98,7 @@ codex dyl-mode selected
 
 ## Codex plugin
 
-Codex 用 Skills は、upstream の Cursor plugin ごとに 1 つの Codex plugin(25 個、120 Skills)としてもまとめ、`.agents/plugins/marketplace.json` に載せています。`install.sh` の代わりに使えます。`codex-hooks` と `takurot-stack` を含めると、カタログ全体は27件です。
+Codex 用 Skills は、upstream の Cursor plugin ごとに 1 つの Codex plugin(25 個、120 Skills)としてもまとめ、`.agents/plugins/marketplace.json` に載せています。`install.sh` の代わりに使えます。`codex-hooks`、`takurot-stack`、`noodle` を含めると、カタログ全体は28件です。
 
 ```bash
 codex plugin marketplace add takurot/poteto-skills
@@ -135,6 +135,52 @@ codex plugin add codex-hooks@poteto-skills
 状態はプロジェクトの `.poteto-hooks/` にセッションごとに保存します。コミットしないでください。有効化にはホストの `CODEX_THREAD_ID` が必要です。Ralph、advisor、continual learning の順に優先します。後者 2 つはフックによる継続ターンでは通知しません。フックの信頼設定、plugin のインストール、機能の有効化は別の手順です。
 
 削除は `codex plugin remove codex-hooks@poteto-skills` です。実行用フックを削除しますが、プロジェクトの状態は確認用に残ります。
+
+## Codex でローカル Noodle を使う
+
+任意導入の `noodle@poteto-skills` は macOS arm64、Codex CLI 0.180.0、
+Python 3.12 以降、poteto-skills が保守する Noodle v0.1.5 のパッチ版に対応します。
+Go 1.27.5 で[固定したソースとパッチ](docs/evidence/issue-85-local-noodle.md)から配布物を
+ビルドします。オフラインビルダーにはローカルチェックアウトと Go のモジュールキャッシュが
+必要です。キャッシュは事前に固定したチェックアウトで `go mod download` を実行して用意できます。
+
+```sh
+python3 -B scripts/build_noodle.py --source "$noodle_source" --go "$go_binary" --module-cache "$go_module_cache" --output "$distribution"
+codex plugin marketplace add /absolute/path/to/poteto-skills
+codex plugin add noodle@poteto-skills
+```
+
+絶対パスを使い、`$distribution` には新しいディレクトリを指定します。
+`$noodle:noodle` を明示的に選択します。`helper` はインストール済みプラグイン内の
+`scripts/noodle_project.py`、`codex_dir` は Codex と補助実行ファイルを含むディレクトリ、
+`worker_home` は利用を許可されたログインと通常ファイルの `config.toml` を持つ専用の Codex ホームです。
+専用ホームはプロジェクト、普段のホーム、インストール済みプラグインの外に置きます。
+ヘルパーはそこにあるログインを使います。
+
+取り込み先ブランチをチェックアウトした主作業ツリーで実行します。
+
+```sh
+python3 -IB "$helper" init --codex-dir "$codex_dir"
+python3 -IB "$helper" add task-1 "Describe the task and its verification"
+python3 -IB "$helper" doctor --noodle "$distribution/noodle" --codex-home "$worker_home"
+python3 -IB "$helper" start --noodle "$distribution/noodle" --codex-home "$worker_home"
+```
+
+停止は Ctrl-C です。別のターミナルで `python3 -IB "$helper" status` を実行すると、
+レビュー待ちの状態を確認できます。linked worktree のワーカーブランチを確認し、
+追跡済みのプロジェクト設定に意図した変更があれば承認前にコミットします。
+人間がレビューしたコミットを `python3 -IB "$helper" approve task-1 "$reviewed_commit"` で承認します。
+`supervised` のループは承認済みのコミットと取り込み先を照合し、fast-forward で取り込んで
+worktree を片付けます。この統合では HTTP の制御サーバーを無効にしています。
+承認が拒否された場合は、原因を解消し、同じタスク ID とレビュー済みコミットを
+`approve --retry` に渡します。
+登録の再試行には同じタスク ID を使います。プロジェクト設定は `.noodle.toml` にあり、
+バックログとレビュー状態は `.noodle/` に保存されます。
+
+親のセッションでは `$pstack:poteto-mode` で計画とレビューを行います。
+Noodle はワーカーを別の Codex セッションで実行します。
+[インストールから取り込みまでの検証](docs/evidence/issue-88-installed.md)と
+[サンドボックス・復旧の検証](docs/evidence/issue-85-local-noodle.md)を参照できます。
 
 ## 開発モード `takurot-mode`
 

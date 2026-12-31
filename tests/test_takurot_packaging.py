@@ -238,6 +238,10 @@ class VendorIndependenceTests(unittest.TestCase):
                     self.assertEqual(name, PLUGIN)
                     self.assertEqual(members, PERSONAL_SKILLS)
                     self.assertTrue(members.isdisjoint(converted))
+                elif entry.get("variant") == "noodle":
+                    self.assertEqual(name, "noodle")
+                    self.assertEqual(members, {"noodle"})
+                    self.assertTrue(members.isdisjoint(converted))
                 else:
                     ordinary.update(members)
         self.assertEqual(variant_plugins, {"codex-hooks"})
